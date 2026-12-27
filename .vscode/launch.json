@@ -1,0 +1,21 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "node",
+      "request": "launch",
+      "name": "Run GRIDMEM (Port 3080)",
+      "skipFiles": ["<node_internals>/**"],
+      "program": "${workspaceFolder}/server/server.mjs",
+      "console": "integratedTerminal"
+    },
+    {
+      "type": "node",
+      "request": "launch",
+      "name": "Run Full Benchmark Suite",
+      "skipFiles": ["<node_internals>/**"],
+      "program": "${workspaceFolder}/server/benchmark_runner.mjs",
+      "console": "integratedTerminal"
+    }
+  ]
+}

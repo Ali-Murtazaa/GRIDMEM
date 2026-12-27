@@ -1,0 +1,14 @@
+# Compiled C/C++ binaries
+cpp/bin/
+*.exe
+*.o
+*.out
+
+# OS & editor clutter
+.DS_Store
+Thumbs.db
+*.log
+*.zip
+
+# Optional future node dependencies
+node_modules/

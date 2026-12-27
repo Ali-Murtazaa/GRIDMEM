@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>404 — Page Not Found | GRIDMEM</title>
+  <meta name="description" content="The requested page does not exist in GRIDMEM. Return to the overview or jump directly to any PDC CCP analysis module." />
+  <meta name="robots" content="noindex, follow" />
+  <meta name="theme-color" content="#0B0B0C" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="shortcut icon" href="/favicon.svg" />
+  <link rel="manifest" href="/site.webmanifest" />
+  <link rel="canonical" href="https://gridmem.edu.pk/404" />
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body data-page="notfound">
+  <main class="nf-shell">
+    <div class="nf-card">
+      <div class="nf-stripe"></div>
+      <div class="nf-body">
+        <div class="nf-kicker">HTTP 404 · PAGE FAULT UNRECOVERABLE</div>
+        <div class="nf-code">404</div>
+        <h1 class="nf-title">Address Not Mapped in Virtual Space</h1>
+        <p class="nf-text">
+          The requested path <code id="nf-path">/unknown</code> does not match any route in
+          <strong>GRIDMEM</strong>. Like a dangling remote pointer, no node in the cluster owns this page.
+        </p>
+
+        <div class="nf-links">
+          <a class="btn btn-primary" href="/">← Return to Overview</a>
+          <a class="btn" href="/dsm-architecture">T1 · DSM Architecture</a>
+          <a class="btn" href="/memory-consistency">T2 · Consistency Lab</a>
+          <a class="btn" href="/openmp-benchmark">T3 · OpenMP Lab</a>
+          <a class="btn" href="/mpi-benchmark">T4 · MPI Lab</a>
+          <a class="btn" href="/critical-analysis">T5 · Evaluation</a>
+          <a class="btn" href="/report-and-code">Report &amp; Code</a>
+        </div>
+
+        <div class="nf-foot">
+          <span>gridmem.edu.pk</span>
+          <a href="/sitemap.xml">sitemap.xml</a>
+          <a href="/robots.txt">robots.txt</a>
+          <a href="/llms.txt">llms.txt</a>
+        </div>
+      </div>
+    </div>
+  </main>
+  <script>
+    const el = document.getElementById('nf-path');
+    if (el) el.textContent = window.location.pathname;
+  </script>
+</body>
+</html>

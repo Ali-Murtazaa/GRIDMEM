@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GRIDMEM — Distributed Shared Memory, OpenMP &amp; MPI Analysis</title>
+  <meta name="description" data-meta="description" content="Interactive Parallel and Distributed Computing research workbench comparing Distributed Shared Memory (DSM), OpenMP, and MPI on a real 10-million-integer benchmark." />
+  <meta name="robots" content="index, follow" />
+  <meta name="theme-color" content="#0B0B0C" />
+  <link rel="canonical" data-meta="canonical" href="https://gridmem.edu.pk/" />
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="GRIDMEM" />
+  <meta property="og:title" data-meta="og:title" content="GRIDMEM — Distributed Shared Memory, OpenMP &amp; MPI Analysis" />
+  <meta property="og:description" data-meta="og:description" content="Interactive Parallel and Distributed Computing research workbench comparing Distributed Shared Memory (DSM), OpenMP, and MPI on a real 10-million-integer benchmark." />
+  <meta property="og:url" data-meta="og:url" content="https://gridmem.edu.pk/" />
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" data-meta="twitter:title" content="GRIDMEM — Distributed Shared Memory, OpenMP &amp; MPI Analysis" />
+  <meta name="twitter:description" data-meta="twitter:description" content="Interactive Parallel and Distributed Computing research workbench comparing Distributed Shared Memory (DSM), OpenMP, and MPI on a real 10-million-integer benchmark." />
+
+  <!-- Favicon & Manifest -->
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="shortcut icon" href="/favicon.svg" />
+  <link rel="manifest" href="/site.webmanifest" />
+
+  <!-- Structured Data (SSR replaced per route) -->
+  <script type="application/ld+json" id="page-jsonld">{}</script>
+
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body data-page="overview">
+  <div class="app-shell">
+    <!-- Persistent Structural Sidebar (Semantic Crawl Links) -->
+    <aside class="sidebar">
+      <a class="brand" href="/" data-route="/" style="text-decoration:none">
+        <div class="brand-mark">
+          <svg viewBox="0 0 32 32" width="24" height="24" fill="none" aria-hidden="true">
+            <rect x="3" y="3" width="11" height="11" fill="#1246FF" stroke="#0B0B0C" stroke-width="2"/>
+            <rect x="18" y="3" width="11" height="11" fill="#0E7C4D" stroke="#0B0B0C" stroke-width="2"/>
+            <rect x="3" y="18" width="11" height="11" fill="#5B2EFF" stroke="#0B0B0C" stroke-width="2"/>
+            <rect x="18" y="18" width="11" height="11" fill="#F2C900" stroke="#0B0B0C" stroke-width="2"/>
+            <line x1="14" y1="8.5" x2="18" y2="8.5" stroke="#0B0B0C" stroke-width="2"/>
+            <line x1="8.5" y1="14" x2="8.5" y2="18" stroke="#0B0B0C" stroke-width="2"/>
+            <line x1="23.5" y1="14" x2="23.5" y2="18" stroke="#0B0B0C" stroke-width="2"/>
+            <line x1="14" y1="23.5" x2="18" y2="23.5" stroke="#0B0B0C" stroke-width="2"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">GRIDMEM</div>
+          <div class="brand-sub">gridmem.edu.pk</div>
+        </div>
+      </a>
+
+      <nav class="nav-list" id="nav-list" aria-label="Primary Navigation">
+        <div class="nav-group-label">01 / Analysis Modules</div>
+        <a class="nav-item active" href="/" data-view="overview" data-route="/">
+          <span class="nav-dot dot-cyan"></span>
+          <span class="nav-label">Overview &amp; CLO</span>
+          <span class="nav-badge">30</span>
+        </a>
+        <a class="nav-item" href="/dsm-architecture" data-view="task1" data-route="/dsm-architecture">
+          <span class="nav-dot dot-cyan"></span>
+          <span class="nav-label">T1 · DSM Arch</span>
+          <span class="nav-badge">05</span>
+        </a>
+        <a class="nav-item" href="/memory-consistency" data-view="task2" data-route="/memory-consistency">
+          <span class="nav-dot dot-amber"></span>
+          <span class="nav-label">T2 · Consistency</span>
+          <span class="nav-badge">07</span>
+        </a>
+        <a class="nav-item" href="/openmp-benchmark" data-view="task3" data-route="/openmp-benchmark">
+          <span class="nav-dot dot-emerald"></span>
+          <span class="nav-label">T3 · OpenMP Lab</span>
+          <span class="nav-badge">06</span>
+        </a>
+        <a class="nav-item" href="/mpi-benchmark" data-view="task4" data-route="/mpi-benchmark">
+          <span class="nav-dot dot-violet"></span>
+          <span class="nav-label">T4 · MPI Lab</span>
+          <span class="nav-badge">07</span>
+        </a>
+        <a class="nav-item" href="/critical-analysis" data-view="task5" data-route="/critical-analysis">
+          <span class="nav-dot dot-rose"></span>
+          <span class="nav-label">T5 · Evaluation</span>
+          <span class="nav-badge">05</span>
+        </a>
+        <div class="nav-group-label">02 / Deliverables</div>
+        <a class="nav-item" href="/report-and-code" data-view="report" data-route="/report-and-code">
+          <span class="nav-dot dot-slate"></span>
+          <span class="nav-label">Report &amp; Code</span>
+          <span class="nav-badge">PDF</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="cluster-pill" id="sidebar-env-pill">
+          <span class="pulse-dot"></span>
+          <div>
+            <div class="cluster-title">Connecting...</div>
+            <div class="cluster-sub">Detecting hardware</div>
+          </div>
+        </div>
+        <div class="legend-mini">
+          <span><i style="background:#1246FF"></i>DSM</span>
+          <span><i style="background:#0E7C4D"></i>OMP</span>
+          <span><i style="background:#5B2EFF"></i>MPI</span>
+        </div>
+        <div class="crawl-links">
+          <a href="/sitemap.xml">sitemap.xml</a>
+          <a href="/robots.txt">robots.txt</a>
+          <a href="/llms.txt">llms.txt</a>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn mobile-menu-btn" id="mobile-menu-btn" aria-label="Menu">≡</button>
+          <div>
+            <h1 class="topbar-title" id="topbar-title">Executive Overview &amp; CLO Alignment</h1>
+            <p class="topbar-subtitle" id="topbar-subtitle">Distributed Shared Memory vs OpenMP vs MPI — Live Experimental Telemetry</p>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <span class="status-chip" id="engine-chip" title="Benchmark runtime engine">Loading…</span>
+          <button class="btn btn-primary btn-sm" id="btn-run-all">
+            <span class="btn-icon">▶</span> Run Full Suite
+          </button>
+        </div>
+      </header>
+
+      <main class="content-scroll" id="view-container">
+        <div class="loading-state">
+          <div class="spinner"></div>
+          <p>Loading telemetry and initializing GRIDMEM…</p>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Global Tooltip -->
+  <div id="chart-tooltip" class="chart-tooltip" hidden></div>
+
+  <!-- Toast Stack -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

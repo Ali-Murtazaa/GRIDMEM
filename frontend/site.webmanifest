@@ -1,0 +1,17 @@
+{
+  "name": "GRIDMEM — PDC Research Studio",
+  "short_name": "GRIDMEM",
+  "description": "Distributed Shared Memory vs OpenMP vs MPI interactive analysis and benchmark workbench.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F1EFEA",
+  "theme_color": "#0B0B0C",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Start GRIDMEM Server",
+      "type": "shell",
+      "command": "node server/server.mjs",
+      "isBackground": true,
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Run Full 10M Benchmark Suite",
+      "type": "shell",
+      "command": "node server/benchmark_runner.mjs",
+      "group": "test",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Compile Native C/C++ (Windows)",
+      "type": "shell",
+      "command": "powershell -ExecutionPolicy Bypass -File cpp/build_windows.ps1",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      },
+      "problemMatcher": []
+    }
+  ]
+}

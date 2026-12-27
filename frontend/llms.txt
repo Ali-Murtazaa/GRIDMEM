@@ -1,0 +1,30 @@
+# GRIDMEM
+
+> Interactive full-stack research workbench analyzing Distributed Shared Memory (DSM), OpenMP shared-memory programming, and MPI distributed-memory message passing for the Parallel and Distributed Computing (PDC) Complex Computing Problem (30 marks).
+
+Canonical Domain: https://gridmem.edu.pk
+
+## Pages
+
+- [Executive Overview & CLO Alignment](https://gridmem.edu.pk/): Live KPIs, cross-model comparison charts, Amdahl's Law scaling, and full 30-mark rubric tracker.
+- [DSM Architecture Analysis](https://gridmem.edu.pk/dsm-architecture): Interactive 4-node x 8 GB (32 GB logical) DSM simulator using directory-based MSI coherence, page faults, invalidations, and AMAT latency modeling.
+- [Memory Consistency & Synchronization](https://gridmem.edu.pk/memory-consistency): Exhaustive 6-schedule interleaving explorer for Node A (X+50) and Node B (X-20), Strict vs Sequential vs Release consistency, and live 800-trial race condition stress test.
+- [OpenMP Shared-Memory Benchmark](https://gridmem.edu.pk/openmp-benchmark): 10,000,000-integer parallel summation comparing sequential, reduction, unsynchronized race, atomic, critical mutex, false sharing, and 64-byte padded slots across 1, 2, 4, and 8 threads.
+- [MPI Distributed-Memory Benchmark](https://gridmem.edu.pk/mpi-benchmark): Multi-process scatter/compute/reduce telemetry across 1, 2, 4, and 8 processes with injected network latency, load-imbalance skew, and OpenMP vs DSM crossover analysis.
+- [Critical Analysis & Decision Engine](https://gridmem.edu.pk/critical-analysis): Comparative evaluation of all 5 CCP computing scenarios with suitability radar chart and interactive 4-to-32-node architecture predictor.
+- [Technical Report & Source Code](https://gridmem.edu.pk/report-and-code): Printable academic technical report, Markdown export, and syntax-highlighted C/C++, OpenMP, MPI, and Software DSM source browser.
+
+## Key Experimental Findings (AMD Ryzen 5 8645HS, 12 Cores, 15.27 GB RAM)
+
+- Sequential 10M-integer baseline: 22.949 ms (435.7 M ints/s), exact sum 505,000,000.
+- Shared-memory reduction compute kernel: 18.48 ms (1T), 11.35 ms (2T, 2.02x), 7.17 ms (4T, 3.20x), 6.27 ms (8T, 3.66x).
+- Unsynchronized 250K-integer race test: lost 43% to 48% of updates; mutex critical section at 8T ran 6x slower than sequential (37.60 ms vs 6.31 ms).
+- Task 2 live concurrent test (800 trials, X=100, +50 / -20): unsynchronized achieved only 3.13% correctness (25/800); atomic and mutex achieved 100.00% (800/800).
+- Distributed-memory MPI-proxy (10M ints): communication overhead dominated 85.1% to 94.4% of total runtime despite compute dropping to 7.29 ms at 4 processes.
+
+## Native Source Code & APIs
+
+- C/C++ files: `/api/code/sequential_sum.c`, `/api/code/openmp_sum.c`, `/api/code/mpi_sum.c`, `/api/code/dsm_prototype.cpp`
+- Telemetry JSON: `/api/results`
+- Full Markdown Report: `/api/report?download=1`
+- Environment Info: `/api/environment`
