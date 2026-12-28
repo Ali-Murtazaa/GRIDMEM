@@ -136,8 +136,8 @@ function updateChrome() {
   if (env) {
     pill.querySelector('.cluster-title').textContent = `${env.logicalCores} Cores · ${env.totalMemGB} GB`;
     pill.querySelector('.cluster-sub').textContent = `Node ${env.nodeVersion} · ${env.platform}`;
-    const hasNative = env.nativeToolchain?.gcc && env.nativeToolchain?.mpicc;
-    chip.textContent = hasNative ? 'Native C/MPI Detected' : 'Live Proxy Engine Active';
+    const hasNative = Boolean(env.nativeReady || (env.nativeToolchain?.gcc && env.nativeToolchain?.mpicc));
+    chip.textContent = hasNative ? 'Native C / OpenMP / MS-MPI Active' : 'Demo Proxy Fallback Active';
   }
 }
 

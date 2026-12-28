@@ -47,8 +47,8 @@ export function renderTask4(container, state, actions) {
       <section class="card">
         <div class="card-header">
           <div>
-            <h3 class="card-title">Live MPI Experiment Controls (Inject Latency &amp; Load Imbalance!)</h3>
-            <p class="card-desc">Current run: <code>mode=${mpi.mode}</code> · <code>latency=${mpi.latencyMs}ms</code> · <code>imbalance=${mpi.imbalancePct}%</code> · <code>${mpi.engineLabel}</code></p>
+            <h3 class="card-title">Live MPI Experiment Controls (Inject Latency &amp; Load Imbalance!) <span class="badge ${mpi.resultSource === 'Native' ? 'b-emerald' : 'b-amber'}">${mpi.resultSource || 'Demo'}</span></h3>
+            <p class="card-desc">Current run: <code>mode=${mpi.mode}</code> · <code>latency=${mpi.latencyMs}ms</code> · <code>imbalance=${mpi.imbalancePct}%</code> · <code>${mpi.engineLabel}</code>${mpi.fallbackReason ? ` · <strong>Fallback reason:</strong> ${mpi.fallbackReason}` : ''}</p>
           </div>
           <button class="btn btn-primary btn-sm" id="btn-run-mpi">▶ Execute Live MPI Run</button>
         </div>
@@ -122,9 +122,9 @@ export function renderTask4(container, state, actions) {
           ${renderGroupedBarChart({
             labels: ['1 Unit', '2 Units', '4 Units', '8 Units'],
             series: [
-              { label: 'OpenMP Compute', color: '#0E7C4D', values: ompRed.map((r) => r?.computeMs || 0) },
-              { label: 'MPI Total (w/ IPC)', color: '#5B2EFF', values: rows.map((r) => r.totalMs) },
-              { label: 'DSM Modeled Total', color: '#1246FF', values: dsmModel.map((r) => r.totalMs) },
+              { label: `OpenMP (${omp?.resultSource || 'Demo'})`, color: '#0E7C4D', values: ompRed.map((r) => r?.computeMs || 0) },
+              { label: `MPI Total (${mpi.resultSource || 'Demo'})`, color: '#5B2EFF', values: rows.map((r) => r.totalMs) },
+              { label: 'DSM Model (Simulated)', color: '#1246FF', values: dsmModel.map((r) => r.totalMs) },
             ],
             unit: ' ms',
           })}

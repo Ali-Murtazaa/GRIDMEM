@@ -209,7 +209,7 @@ export function renderTask1(container) {
         <div class="card">
           <div class="card-header">
             <div>
-              <h3 class="card-title">Interactive 4-Node DSM Architecture &amp; MSI Coherence Simulator</h3>
+              <h3 class="card-title">Interactive 4-Node DSM Architecture &amp; MSI Coherence Simulator <span class="badge b-amber">Simulated</span></h3>
               <p class="card-desc">Issue remote Reads and Writes below to trigger page faults, ownership transfers, and write-invalidate broadcasts.</p>
             </div>
             <div class="row">
