@@ -12,3 +12,7 @@ Thumbs.db
 
 # Optional future node dependencies
 node_modules/
+
+# Machine-specific editor / IntelliSense configs
+.clangd
+.vscode/c_cpp_properties.json
