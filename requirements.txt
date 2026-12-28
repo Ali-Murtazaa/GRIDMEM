@@ -1,0 +1,45 @@
+# GRIDMEM — Dependencies, Toolchains & Installation Requirements
+# ===============================================================
+# This project has ZERO Python (pip) dependencies and ZERO external npm packages.
+# All lines are commented out so `pip install -r requirements.txt` is a safe no-op.
+#
+# To actually install everything and build all native C/C++ binaries on Windows:
+#   powershell -NoProfile -ExecutionPolicy Bypass -File .\setup_windows.ps1
+# To check what is installed without modifying anything:
+#   powershell -NoProfile -ExecutionPolicy Bypass -File .\setup_windows.ps1 -CheckOnly
+#
+# ----------------------------------------------------------------------------
+# 1. REQUIRED RUNTIME (Web App, API Server & Live Node.js Fallback Demo)
+# ----------------------------------------------------------------------------
+# - Node.js >= 20.0.0  (https://nodejs.org/)
+#     winget install --id OpenJS.NodeJS.LTS -e
+#   Uses only built-in Node.js modules:
+#     node:http, node:fs, node:path, node:os, node:url, node:perf_hooks,
+#     node:worker_threads, node:child_process
+# - Modern web browser with ES Modules & SVG support
+#
+# ----------------------------------------------------------------------------
+# 2. NATIVE C/C++ TOOLCHAINS (Windows: OpenMP + MS-MPI + RMA)
+# ----------------------------------------------------------------------------
+# - MSYS2 UCRT64 (gcc, g++, OpenMP / libgomp):
+#     winget install --id MSYS2.MSYS2 -e
+#     C:\msys64\usr\bin\bash.exe -lc "pacman-key --init && pacman-key --populate msys2 && pacman -S --noconfirm --needed mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-libgomp"
+# - Microsoft MPI Runtime (mpiexec.exe):
+#     winget install --id Microsoft.msmpi -e
+# - Microsoft MPI SDK (mpi.h & msmpi.lib; linked directly with -lmsmpi):
+#     winget install --id Microsoft.msmpisdk -e
+#
+# ----------------------------------------------------------------------------
+# 3. LINUX / macOS / WSL ALTERNATIVE (Optional)
+# ----------------------------------------------------------------------------
+#     sudo apt update && sudo apt install -y build-essential openmpi-bin libopenmpi-dev make
+#     cd cpp && make all && make run-all
+#
+# ----------------------------------------------------------------------------
+# 4. BUILD & RUN COMMANDS (Windows)
+# ----------------------------------------------------------------------------
+# Build all 5 native executables:   .\cpp\build_windows.ps1
+# Run benchmark suite (5-run med):  node server/benchmark_runner.mjs
+# Run MPI RMA shared-window test:   mpiexec -n 4 .\cpp\bin\dsm_rma.exe
+# Start web dashboard:              node server/server.mjs  (or START.bat)
+# Open in browser:                  http://localhost:3080
