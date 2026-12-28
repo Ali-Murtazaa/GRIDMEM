@@ -136,8 +136,8 @@ function updateChrome() {
   if (env) {
     pill.querySelector('.cluster-title').textContent = `${env.logicalCores} Cores · ${env.totalMemGB} GB`;
     pill.querySelector('.cluster-sub').textContent = `Node ${env.nodeVersion} · ${env.platform}`;
-    const hasNative = env.nativeToolchain?.gcc && env.nativeToolchain?.mpicc;
-    chip.textContent = hasNative ? 'Native C/MPI Detected' : 'Live Proxy Engine Active';
+    const hasNative = Boolean(env.nativeReady || (env.nativeToolchain?.gcc && env.nativeToolchain?.mpicc));
+    chip.textContent = hasNative ? 'Native C / OpenMP / MS-MPI Active' : 'Demo Proxy Fallback Active';
   }
 }
 
@@ -224,8 +224,14 @@ const actions = {
         body: JSON.stringify({ n: 10_000_000, ...cfg }),
       });
       if (!res.ok) throw new Error('MPI benchmark failed');
-      state.data.mpi = await res.json();
-      toast('MPI distributed-memory telemetry updated!', 'ok');
+      const data = await res.json();
+      if (data.storedSlot === 'mpiDemo') {
+        state.data.mpiDemo = data;
+        toast('Demo latency/imbalance telemetry saved separately (Native MPI preserved)!', 'ok');
+      } else {
+        state.data.mpi = data;
+        toast('MPI telemetry updated!', 'ok');
+      }
       renderView();
     } catch (err) {
       toast(err.message, 'err');

@@ -44,7 +44,7 @@ export function renderTask3(container, state, actions) {
         <div class="kpi" style="--accent:#F2C900">
           <div class="kpi-label">Mutex Critical Penalty (8T)</div>
           <div class="kpi-value">${crit8 ? crit8.timeMs.toFixed(1) : '—'} ms</div>
-          <div class="kpi-foot"><strong>${crit8 ? (crit8.timeMs / omp.contendedSequentialMs).toFixed(1) : '?'}× slower</strong> than seq!</div>
+          <div class="kpi-foot"><strong>${crit8 && omp.contendedSequentialMs > 0 ? (crit8.timeMs / omp.contendedSequentialMs).toFixed(1) : '?'}× slower</strong> than seq!</div>
         </div>
       </section>
 
@@ -52,8 +52,8 @@ export function renderTask3(container, state, actions) {
       <section class="card">
         <div class="between">
           <div>
-            <h3 class="card-title">OpenMP Shared-Memory Benchmark Lab (10,000,000 Integers)</h3>
-            <p class="card-desc">Engine: <code>${omp.engineLabel}</code> · Expected 10M Sum = <code>${Number(omp.expected).toLocaleString()}</code></p>
+            <h3 class="card-title">OpenMP Shared-Memory Benchmark Lab (10,000,000 Integers) <span class="badge ${omp.resultSource === 'Native' ? 'b-emerald' : 'b-amber'}">${omp.resultSource || 'Demo'}</span></h3>
+            <p class="card-desc">Engine: <code>${omp.engineLabel}</code> · Expected 10M Sum = <code>${Number(omp.expected).toLocaleString()}</code>${omp.fallbackReason ? ` · <strong>Fallback reason:</strong> ${omp.fallbackReason}` : ''}</p>
           </div>
           <div class="row">
             <div class="tab-group">

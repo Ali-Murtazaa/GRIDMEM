@@ -79,6 +79,24 @@ function readJsonBody(req) {
   });
 }
 
+function parseBoundedInt(value, fallback, min, max, fieldName) {
+  if (value === undefined || value === null || value === '') return { ok: true, value: fallback };
+  const num = Number(value);
+  if (!Number.isInteger(num) || num < min || num > max) {
+    return { ok: false, error: `${fieldName} must be an integer between ${min} and ${max}` };
+  }
+  return { ok: true, value: num };
+}
+
+function parseBoundedNumber(value, fallback, min, max, fieldName) {
+  if (value === undefined || value === null || value === '') return { ok: true, value: fallback };
+  const num = Number(value);
+  if (!Number.isFinite(num) || num < min || num > max) {
+    return { ok: false, error: `${fieldName} must be a number between ${min} and ${max}` };
+  }
+  return { ok: true, value: num };
+}
+
 function loadLatestResults() {
   if (fs.existsSync(DATA_PATH)) {
     return JSON.parse(fs.readFileSync(DATA_PATH, 'utf8'));
@@ -190,9 +208,13 @@ const server = http.createServer(async (req, res) => {
     }
     if (pathname === '/api/run/openmp' && req.method === 'POST') {
       const body = await readJsonBody(req);
-      const n = Math.min(20_000_000, Math.max(100_000, Number(body.n) || 10_000_000));
-      const contendedN = Math.min(500_000, Math.max(50_000, Number(body.contendedN) || 250_000));
-      const result = await runOpenMPBenchmark({ n, contendedN });
+      const nRes = parseBoundedInt(body.n, 10_000_000, 100_000, 20_000_000, 'n');
+      if (!nRes.ok) return sendJson(res, 400, { error: nRes.error });
+      const cRes = parseBoundedInt(body.contendedN, 250_000, 50_000, 500_000, 'contendedN');
+      if (!cRes.ok) return sendJson(res, 400, { error: cRes.error });
+      const rRes = parseBoundedInt(body.runs, 5, 1, 15, 'runs');
+      if (!rRes.ok) return sendJson(res, 400, { error: rRes.error });
+      const result = await runOpenMPBenchmark({ n: nRes.value, contendedN: cRes.value, runs: rRes.value });
       const latest = loadLatestResults() || { environment: detectEnvironment() };
       latest.openmp = result;
       latest.generatedAt = new Date().toISOString();
@@ -201,25 +223,48 @@ const server = http.createServer(async (req, res) => {
     }
     if (pathname === '/api/run/mpi' && req.method === 'POST') {
       const body = await readJsonBody(req);
-      const n = Math.min(20_000_000, Math.max(100_000, Number(body.n) || 10_000_000));
-      const latencyMs = Math.min(50, Math.max(0, Number(body.latencyMs) || 0));
-      const imbalancePct = Math.min(100, Math.max(0, Number(body.imbalancePct) || 0));
-      const mode = body.mode === 'send_recv' ? 'send_recv' : 'reduce';
-      const result = await runMPIBenchmark({ n, latencyMs, imbalancePct, mode });
+      const nRes = parseBoundedInt(body.n, 10_000_000, 100_000, 20_000_000, 'n');
+      if (!nRes.ok) return sendJson(res, 400, { error: nRes.error });
+      const latRes = parseBoundedNumber(body.latencyMs, 0, 0, 50, 'latencyMs');
+      if (!latRes.ok) return sendJson(res, 400, { error: latRes.error });
+      const imbRes = parseBoundedNumber(body.imbalancePct, 0, 0, 100, 'imbalancePct');
+      if (!imbRes.ok) return sendJson(res, 400, { error: imbRes.error });
+      const rRes = parseBoundedInt(body.runs, 5, 1, 15, 'runs');
+      if (!rRes.ok) return sendJson(res, 400, { error: rRes.error });
+      const rawMode = body.mode === undefined ? 'reduce' : body.mode;
+      if (!['reduce', 'allreduce', 'send_recv'].includes(rawMode)) {
+        return sendJson(res, 400, { error: 'mode must be reduce, allreduce, or send_recv' });
+      }
+      const result = await runMPIBenchmark({
+        n: nRes.value,
+        latencyMs: latRes.value,
+        imbalancePct: imbRes.value,
+        mode: rawMode,
+        runs: rRes.value,
+      });
       const latest = loadLatestResults() || { environment: detectEnvironment() };
-      latest.mpi = result;
+      const isInjectedDemo = result.resultSource === 'Demo' && (latRes.value > 0 || imbRes.value > 0);
+      if (isInjectedDemo) {
+        latest.mpiDemo = result;
+      } else {
+        latest.mpi = result;
+      }
       latest.generatedAt = new Date().toISOString();
       saveLatestResults(latest);
-      return sendJson(res, 200, result);
+      return sendJson(res, 200, { ...result, storedSlot: isInjectedDemo ? 'mpiDemo' : 'mpi' });
     }
     if (pathname === '/api/run/race' && req.method === 'POST') {
       const body = await readJsonBody(req);
-      const trials = Math.min(5000, Math.max(50, Number(body.trials) || 800));
-      const mode = ['unsynchronized', 'atomic', 'mutex'].includes(body.mode) ? body.mode : 'unsynchronized';
-      const result = await runRaceExperiment({ trials, mode });
+      const tRes = parseBoundedInt(body.trials, 800, 50, 5000, 'trials');
+      if (!tRes.ok) return sendJson(res, 400, { error: tRes.error });
+      const rawMode = body.mode === undefined ? 'unsynchronized' : body.mode;
+      if (!['unsynchronized', 'atomic', 'mutex'].includes(rawMode)) {
+        return sendJson(res, 400, { error: 'mode must be unsynchronized, atomic, or mutex' });
+      }
+      const result = await runRaceExperiment({ trials: tRes.value, mode: rawMode });
       const latest = loadLatestResults() || { environment: detectEnvironment(), raceLab: {} };
       latest.raceLab = latest.raceLab || {};
-      latest.raceLab[mode] = result;
+      latest.raceLab[rawMode] = result;
       latest.generatedAt = new Date().toISOString();
       saveLatestResults(latest);
       return sendJson(res, 200, result);

@@ -15,7 +15,7 @@ This report presents a complete architectural, theoretical, and experimental ana
 2. A **zero-dependency Node.js backend** executing real multi-threaded shared-memory experiments (`worker_threads + SharedArrayBuffer + Atomics`) and real multi-process distributed-memory experiments (`child_process.fork + IPC`) on the exact **10,000,000-integer dataset** (`40 MB`).
 3. An **offline-capable interactive web dashboard** featuring an animated 4-node MSI coherence simulator, a live Node A/B race-condition lab, real-time performance charts, latency/imbalance injection controls, a 4-to-32-node decision engine, and this printable report.
 
-> **Scientific Transparency Note:** On the evaluation host (`AMD Ryzen 5 8645HS`, 12 logical cores, 15.27 GB RAM, Windows 11), no native `gcc`/`mpicc` compiler was installed at submission time. Live experimental numbers reported below were measured directly from real OS threads and isolated OS processes using the proxy runtime engines (`SharedArrayBuffer` for shared memory, `child_process` IPC for distributed memory). All native C/C++ OpenMP, MPI, and DSM source files are included under `cpp/src/` with a `Makefile` and `build_windows.ps1` for compilation on any Linux, WSL, or MinGW/MS-MPI lab machine.
+> **Scientific Transparency Note:** All native C/C++ benchmarks below were compiled and measured on **`Intel(R) Core(TM) i5-10200H CPU @ 2.40GHz`** (`8` logical cores, `15.78 GB` RAM, Windows 11) using **MSYS2 UCRT64 GCC `16.2.0`** (OpenMP via `libgomp`) and **Microsoft MPI `10.1`** (`-lmsmpi`, `mpiexec`). Native OpenMP and MPI timings are **medians of 5 runs**. Each result is labeled **Native**, **Demo** (Node.js fallback), or **Simulated** (analytical model). The Node.js `worker_threads` / `child_process` runtime remains available as an automatic fallback when native binaries are missing or when injected latency/imbalance is requested.
 
 ---
 
@@ -104,14 +104,14 @@ Two nodes, **Node A** (`X = X + 50`) and **Node B** (`X = X - 20`), access logic
 
 **Step 4 Visibility:** Under coherent memory, both nodes eventually read the winning value (`80`, `130`, or `150`). Under **relaxed/incoherent caching** without invalidation flush, Node A and Node B can temporarily read **different stale values** simultaneously (e.g., A sees `150` while B sees `80`!).
 
-### 2.3 Empirical Live Verification (800 Real Concurrent Trials)
-Executed live on `AMD Ryzen 5 8645HS` using two concurrent OS threads sharing `X = 100` (`SharedArrayBuffer`):
+### 2.3 Empirical Live Verification (800 Concurrent Trials — **Demo** Proxy)
+Executed on **`Intel(R) Core(TM) i5-10200H CPU @ 2.40GHz`** using two concurrent Node.js `worker_threads` sharing `X = 100` (`SharedArrayBuffer`):
 
-| Synchronization Mode | `X = 80` (Lost A) | `X = 130` (Correct) | `X = 150` (Lost B) | Correctness Rate | Elapsed Time |
-| --- | --- | --- | --- | --- | --- |
-| **Unsynchronized** | 334 (41.8%) | **25 (3.13%)** | 441 (55.1%) | **3.13% (FAIL)** | 94.59 ms |
-| **Atomic (`Atomics.add`)** | 0 (0.0%) | **800 (100.0%)** | 0 (0.0%) | **100.0% (PASS)** | 78.52 ms |
-| **Mutex (Spinlock)** | 0 (0.0%) | **800 (100.0%)** | 0 (0.0%) | **100.0% (PASS)** | 84.77 ms |
+| Synchronization Mode | Source | Correctness Rate (`X = 130`) | Classification |
+| --- | --- | --- | --- |
+| **Unsynchronized** | **Demo** | **17.75%** | **FAIL (Lost Updates)** |
+| **Atomic (`Atomics.add`)** | **Demo** | **100.0%** | **PASS** |
+| **Mutex (Spinlock)** | **Demo** | **100.0%** | **PASS** |
 
 ### 2.4 Memory Consistency Models Compared
 1. **Strict Consistency:** Reads must return the most recent write in absolute global wall-clock time. *Theoretically cleanest, physically impossible in DSM* due to network propagation latency and clock drift.
@@ -127,58 +127,71 @@ Executed live on `AMD Ryzen 5 8645HS` using two concurrent OS threads sharing `X
 ## Task 3: Shared-Memory Programming Using OpenMP (6 Marks)
 
 ### 3.1 Dataset & Expected Checksum
-- `N = 10,000,000` 32-bit integers (`40 MB`), initialized deterministically as `A[i] = (i % 100) + 1`.
+- `N = 10,000,000` 32-bit integers (`38.15 MiB`), initialized deterministically as `A[i] = (i % 100) + 1`.
 - Closed-form expected sum: `(10,000,000 / 100) * (100 * 101 / 2) = 100,000 * 5,050 = 505,000,000`.
-- Sequential baseline (avg of 3 runs): **`22.949 ms`** (**435.7 M ints/s**), verified sum = `505,000,000`.
+- Snapshot: `data/latest_results.json` (`2026-12-28T20:55:45.809Z`).
+- OpenMP suite sequential baseline (`openmp_sum.exe`, median of 5 runs): **`5.187 ms`** (`250K` baseline: **`0.080 ms`**).
 
-### 3.2 Measured Parallel Scaling Results (`N = 10M` Reduction & `N = 250K` Contended Sync)
+### 3.2 Measured Native OpenMP Results (**Native**, 5-run median, `QueryPerformanceCounter`)
 
-| Mode | Dataset N | Threads | Compute (ms) | Wall (ms) | Compute Speedup | Sum | Error | Status |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Sequential | 10M | 1 | 22.949 | 22.949 | 1.00× | 505,000,000 | 0 | MATCH |
-| `reduction` | 10M | 1 | 18.482 | 168.884 | 1.24× | 505,000,000 | 0 | MATCH |
-| `reduction` | 10M | 2 | 11.346 | 100.450 | 2.02× | 505,000,000 | 0 | MATCH |
-| `reduction` | 10M | 4 | 7.168 | 109.007 | **3.20×** | 505,000,000 | 0 | MATCH |
-| `reduction` | 10M | 8 | **6.274** | 124.251 | **3.66×** | 505,000,000 | 0 | MATCH |
-| `unsynchronized` | 250K | 2 | 6.003 | 81.471 | 1.05× | **6,549,646** | **−6,075,354** | **RACE!** |
-| `unsynchronized` | 250K | 4 | 5.154 | 83.397 | 1.22× | **6,850,619** | **−5,774,381** | **RACE!** |
-| `unsynchronized` | 250K | 8 | 11.486 | 116.414 | 0.55× | **7,179,821** | **−5,445,179** | **RACE!** |
-| `atomic` | 250K | 4 | 8.070 | 93.810 | 0.78× | 12,625,000 | 0 | MATCH |
-| `critical` | 250K | 8 | **37.601** | 149.305 | **0.17×** | 12,625,000 | 0 | MATCH |
-| `false_sharing` | 250K | 2 | 5.860 | 81.331 | 1.08× | 12,625,000 | 0 | MATCH |
-| `padded_local` | 250K | 2 | **4.869** | 85.773 | **1.30×** | 12,625,000 | 0 | MATCH |
-
-*(Contended 250K sequential baseline: `6.311 ms`, expected sum = `12,625,000`.)*
+| Mode | Dataset N | Threads | Median (ms) | Speedup | Sum | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| Sequential | 10M | 1 | 5.187 | 1.00× | 505,000,000 | MATCH |
+| `reduction` | 10M | 1 | 5.913 | 0.88× | 505,000,000 | MATCH |
+| `reduction` | 10M | 2 | 3.922 | 1.32× | 505,000,000 | MATCH |
+| `reduction` | 10M | 4 | 3.732 | 1.39× | 505,000,000 | MATCH |
+| `reduction` | 10M | 8 | **2.548** | **2.04×** | 505,000,000 | MATCH |
+| `unsynchronized` | 10M | 2 | 3.822 | — | **252,500,000** | **RACE!** |
+| `unsynchronized` | 10M | 4 | 5.175 | — | **252,500,000** | **RACE!** |
+| `unsynchronized` | 10M | 8 | 2.274 | — | **126,250,000** | **RACE!** |
+| `false_sharing` | 10M | 2 / 4 / 8 | 3.561 / 8.177 / 2.460 | — | 505,000,000 | MATCH |
+| `padded_local` | 10M | 2 / 4 / 8 | 3.772 / 13.351 / 2.776 | — | 505,000,000 | MATCH |
+| `atomic` | 250K | 1 / 2 / 4 / 8 | 2.280 / 2.439 / 13.033 / 6.982 | 0.035× / 0.033× / 0.006× / 0.011× | 12,625,000 | MATCH |
+| `critical` | 250K | 1 / 2 / 4 / 8 | 7.529 / 13.034 / 13.766 / **23.247** | 0.011× / 0.006× / 0.006× / **0.003×** | 12,625,000 | MATCH |
 
 ### 3.3 Performance Analysis
-- **Compute Scaling & Bandwidth Ceiling:** `reduction` scales smoothly from 1T→2T→4T (`3.20×`), then flattens at 8T (`3.66×`). Simple integer summation is **memory-bandwidth bound**, not ALU bound.
-- **Thread-Creation Overhead:** Notice `wallMs` includes OS thread spawning (`89–150 ms`). In native OpenMP, keeping a persistent team via `#pragma omp parallel` outside loops eliminates repeated spawn costs.
-- **Catastrophic Race Conditions:** Omitting synchronization lost **43%–48%** of all updates — totally invalidating the scientific result!
-- **Synchronization Cost:** Fine-grained mutex locking (`critical`) at 8 threads ran **6× slower than sequential** (`37.6 ms` vs `6.3 ms`) due to serialization and lock contention. Hardware `atomic` was faster (`6.7–8.1 ms`) yet still suffered single-cache-line bouncing.
-- **False Sharing:** Adjacent 8-byte accumulators on the same 64-byte cache line slowed 2T execution by **~20%** (`5.86 ms` vs `4.87 ms` padded).
+- **Modest Speedup & Memory-Bandwidth Ceiling:** On this 4-core / 8-thread laptop CPU (`i5-10200H`), `reduction` reached **`2.04×`** at 8 threads (`2.548 ms` vs `5.187 ms` sequential). Simple integer summation is memory-bandwidth bound and noisy on a shared desktop OS.
+- **1-Thread OpenMP Overhead:** `reduction` at 1T (`5.913 ms`) was slightly slower than plain sequential (`5.187 ms`) due to OpenMP runtime dispatch overhead.
+- **Data Races:** Omitting synchronization lost **50%–75%** of updates at 2T–8T — faster wall time is meaningless when the sum is wrong.
+- **Synchronization Cost:** On 250K updates (`0.080 ms` sequential), `atomic` at 8T took `6.982 ms` and `critical` took **`23.247 ms`**.
+- **False Sharing:** On this run, `false_sharing` vs `padded_local` showed no clear penalty (`3.561` vs `3.772 ms` at 2T; `2.460` vs `2.776 ms` at 8T) — GCC register/scheduling behavior and OS jitter dominated at this small per-run duration.
 
 ---
 
 ## Task 4: Distributed-Memory Programming Using MPI (7 Marks)
 
-### 4.1 Measured Distributed-Memory Results (`N = 10,000,000`, `mode=reduce`, `latency=0 ms`)
+### 4.1 Measured Native MPI Results (**Native** MS-MPI, 5-run median, `N = 10,000,000`, `mode=reduce`)
 
-| Procs | Scatter (ms) | Compute (ms) | Reduce (ms) | Total (ms) | Comm Overhead % | Compute Speedup | Load Imb. Ratio | Valid |
+| Procs | Scatter (ms) | Compute (ms) | Reduce (ms) | Comm (ms) | Total (ms) | Comm % | Load Imb. Ratio | Valid |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 51.52 | 18.87 | 0.012 | 126.84 | 85.1% | 1.70× | 1.00× | OK |
-| 2 | 37.62 | 10.51 | 0.012 | 111.91 | 90.6% | 3.04× | 1.31× | OK |
-| 4 | 61.48 | **7.29** | 0.008 | 130.39 | **94.4%** | **4.39×** | 1.10× | OK |
-| 8 | 72.63 | 10.64 | 0.009 | 146.63 | 92.7% | 3.01× | **2.62×** | OK |
+| 1 | 28.075 | 7.490 | 0.036 | 29.034 | 36.525 | 79.5% | 1.00× | OK |
+| 2 | 21.519 | 4.186 | 0.045 | 22.640 | 26.826 | 84.4% | 1.05× | OK |
+| 4 | 23.492 | 2.340 | 7.613 | 23.799 | 26.139 | 91.0% | 1.36× | OK |
+| 8 | 29.995 | **1.017** | 12.572 | 30.760 | 31.777 | **96.8%** | 1.39× | OK |
 
-*(MPI sequential ref: `32.001 ms`. All sums verified: `505,000,000`.)*
+*(All sums verified: `505,000,000`. Sequential reference: `7.617 ms`. `comm_ms = max(0, total_ms - compute_ms)` so `comm_pct` is bounded in `[0, 100]`. Demo latency/imbalance runs are stored separately under `mpiDemo` so Native MPI results are never overwritten.)*
 
-With **`2 ms` injected network latency + `15%` straggler load imbalance (`send_recv` binary tree)**:
-- At 8 processes, `totalMs` climbs to **`167.74 ms`**, `reduceMs` climbs to **`0.931 ms`** (`log2(8) = 3` tree hops), `commPct` hits **`94.0%`**, and load imbalance rises to **`2.14×`**.
+**Manual Binary-Tree `MPI_Send`/`MPI_Recv` (`mode=send_recv`, Native, 5-run median):**
+- 1P: `24.620 ms` (`77.1%` comm) · 2P: `24.412 ms` (`85.0%`) · 4P: `23.687 ms` (`92.6%`) · 8P: `26.572 ms` (`96.4%`). All sums verified `505,000,000`.
 
 ### 4.2 Why Adding MPI Processes Does Not Always Reduce Execution Time
-1. **Communication Dominates Compute:** Scattering 40 MB takes `38–73 ms` while local summation finishes in only `7–10 ms` — communication accounts for **85–94%** of total runtime!
-2. **Process & Synchronization Overhead:** Spawning isolated OS processes (`16→86 ms`) and waiting at global `MPI_Reduce` barriers amplify any straggler rank.
-3. **Amdahl's Law & Load Imbalance:** The slowest rank (`10.64 ms` vs `4.06 ms` fastest at 8P = `2.62×` skew) dictates when reduction can complete.
+1. **Communication Dominates Compute:** Scattering 38.15 MiB takes `21.5–30.0 ms` while local summation finishes in only `1.02–7.49 ms` — communication accounts for **79.5%–96.8%** of total runtime.
+2. **Slower Than Sequential:** Even though the compute phase shrinks from `7.490` → `1.017 ms`, end-to-end total time (`26.139–36.525 ms`) remains **3.4×–4.8× slower** than the MPI sequential reference (`7.617 ms`).
+3. **Oversubscription & Load Imbalance:** On a 4-physical-core / 8-thread CPU, load imbalance rises from `1.00×` (1P) to `1.39×` (8P).
+
+### 4.3 Real MPI One-Sided RMA Shared-Window Experiment (`cpp/src/dsm_rma.c` — **Native**, 1 PC)
+
+Measured on host `Devil` (`np = 4`, `4096-byte` window payload = `512 × int64_t`, `1,000` ops/run, **median of 5 runs**, `Verify Get = MATCH`, `Verify Put->Get = MATCH` with new distinct values written and read back):
+
+| Access Pattern | Mechanism | Median Time (µs / op) | vs Local MPI Op |
+| --- | --- | --- | --- |
+| Direct local DRAM | `memcpy` (no MPI lock) | `0.0870 µs` | — |
+| Local `MPI_Get` | `MPI_Win_lock` + `MPI_Get` + `MPI_Win_unlock` (rank 0 → 0) | `1.4368 µs` | `1.00×` |
+| Remote `MPI_Get` | `MPI_Win_lock` + `MPI_Get` + `MPI_Win_unlock` (rank 0 → 1) | `12.5706 µs` | **`8.75×`** |
+| Local `MPI_Put` | `MPI_Win_fence` + `MPI_Put` (rank 0 → 0) | `3.5590 µs` | `1.00×` |
+| Remote `MPI_Put` | `MPI_Win_fence` + `MPI_Put` (rank 0 → 1) | `12.9323 µs` | **`3.63×`** |
+
+> **Important Limitation:** This program uses MPI-3 one-sided RMA windows (`MPI_Win_allocate`, `MPI_Win_lock`, `MPI_Get`, `MPI_Put`, `MPI_Win_fence`). It is **NOT** a full Distributed Shared Memory system with automatic cache coherence or page-fault trapping. Moreover, **single-PC results use local shared-memory/loopback transport and are NOT real network measurements**. *(Note: MS-MPI 10.1 hung on repeated passive-target `MPI_Win_lock(MPI_LOCK_EXCLUSIVE)` + `MPI_Put` across ranks, so `Put` uses active-target `MPI_Win_fence` epochs.)*
 
 ### 4.3 MPI Message Passing vs DSM Shared Access
 MPI does **not** implement DSM. Each rank has a strictly private address space and exchanges data explicitly via `MPI_Scatterv` and `MPI_Reduce` (or `MPI_Send`/`MPI_Recv`). This eliminates hidden page faults and false sharing at the cost of manual data partitioning. MPI outperforms OpenMP when **(a)** datasets exceed a single node's RAM, **(b)** clusters span multiple machines, or **(c)** compute-to-communication ratio is high.
@@ -199,7 +212,7 @@ MPI does **not** implement DSM. Each rank has a strictly private address space a
 
 ## Deliverables Index
 - **Interactive Full-Stack Dashboard:** `frontend/` + `server/server.mjs` (`http://localhost:3080`)
-- **Native C/C++ Source Code:** `cpp/src/sequential_sum.c`, `cpp/src/openmp_sum.c`, `cpp/src/mpi_sum.c`, `cpp/src/dsm_prototype.cpp`
-- **Build Scripts:** `cpp/Makefile`, `cpp/build_windows.ps1`
+- **Native C/C++ Source Code:** `cpp/src/sequential_sum.c`, `cpp/src/openmp_sum.c`, `cpp/src/mpi_sum.c`, `cpp/src/dsm_rma.c`, `cpp/src/dsm_prototype.cpp`
+- **Setup & Build Scripts:** `setup_windows.ps1`, `cpp/build_windows.ps1`, `cpp/Makefile`
 - **Raw Measured Telemetry:** `data/latest_results.json`
 - **Technical Report (this document):** `report/TECHNICAL_REPORT.md`

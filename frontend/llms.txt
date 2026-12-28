@@ -7,20 +7,22 @@ Canonical Domain: https://gridmem.edu.pk
 ## Pages
 
 - [Executive Overview & CLO Alignment](https://gridmem.edu.pk/): Live KPIs, cross-model comparison charts, Amdahl's Law scaling, and full 30-mark rubric tracker.
-- [DSM Architecture Analysis](https://gridmem.edu.pk/dsm-architecture): Interactive 4-node x 8 GB (32 GB logical) DSM simulator using directory-based MSI coherence, page faults, invalidations, and AMAT latency modeling.
-- [Memory Consistency & Synchronization](https://gridmem.edu.pk/memory-consistency): Exhaustive 6-schedule interleaving explorer for Node A (X+50) and Node B (X-20), Strict vs Sequential vs Release consistency, and live 800-trial race condition stress test.
-- [OpenMP Shared-Memory Benchmark](https://gridmem.edu.pk/openmp-benchmark): 10,000,000-integer parallel summation comparing sequential, reduction, unsynchronized race, atomic, critical mutex, false sharing, and 64-byte padded slots across 1, 2, 4, and 8 threads.
-- [MPI Distributed-Memory Benchmark](https://gridmem.edu.pk/mpi-benchmark): Multi-process scatter/compute/reduce telemetry across 1, 2, 4, and 8 processes with injected network latency, load-imbalance skew, and OpenMP vs DSM crossover analysis.
+- [DSM Architecture Analysis](https://gridmem.edu.pk/dsm-architecture): Interactive 4-node x 8 GB (32 GB logical) DSM simulator (`Simulated`) using directory-based MSI coherence, page faults, invalidations, and AMAT latency modeling.
+- [Memory Consistency & Synchronization](https://gridmem.edu.pk/memory-consistency): Exhaustive 6-schedule interleaving explorer for Node A (X+50) and Node B (X-20), Strict vs Sequential vs Release consistency, and live 800-trial race condition stress test (`Demo`).
+- [OpenMP Shared-Memory Benchmark](https://gridmem.edu.pk/openmp-benchmark): 10,000,000-integer parallel summation comparing sequential, reduction, unsynchronized race, atomic, critical mutex, false sharing, and 64-byte padded slots across 1, 2, 4, and 8 threads (`Native`, 5-run median).
+- [MPI Distributed-Memory Benchmark](https://gridmem.edu.pk/mpi-benchmark): Multi-process scatter/compute/reduce telemetry across 1, 2, 4, and 8 processes (`Native` MS-MPI, 5-run median), plus separate `Demo` latency/imbalance injection runs.
 - [Critical Analysis & Decision Engine](https://gridmem.edu.pk/critical-analysis): Comparative evaluation of all 5 CCP computing scenarios with suitability radar chart and interactive 4-to-32-node architecture predictor.
 - [Technical Report & Source Code](https://gridmem.edu.pk/report-and-code): Printable academic technical report, Markdown export, and syntax-highlighted C/C++, OpenMP, MPI, and Software DSM source browser.
 
-## Key Experimental Findings (AMD Ryzen 5 8645HS, 12 Cores, 15.27 GB RAM)
+## Measured Results (Intel(R) Core(TM) i5-10200H CPU @ 2.40GHz, 8 Logical Cores, 15.78 GB RAM)
 
-- Sequential 10M-integer baseline: 22.949 ms (435.7 M ints/s), exact sum 505,000,000.
-- Shared-memory reduction compute kernel: 18.48 ms (1T), 11.35 ms (2T, 2.02x), 7.17 ms (4T, 3.20x), 6.27 ms (8T, 3.66x).
-- Unsynchronized 250K-integer race test: lost 43% to 48% of updates; mutex critical section at 8T ran 6x slower than sequential (37.60 ms vs 6.31 ms).
-- Task 2 live concurrent test (800 trials, X=100, +50 / -20): unsynchronized achieved only 3.13% correctness (25/800); atomic and mutex achieved 100.00% (800/800).
-- Distributed-memory MPI-proxy (10M ints): communication overhead dominated 85.1% to 94.4% of total runtime despite compute dropping to 7.29 ms at 4 processes.
+- OpenMP sequential 10M-integer baseline (`Native`, 5-run median): `5.187 ms`, exact sum `505,000,000`.
+- OpenMP `reduction` (`Native`, 5-run median): `5.913 ms` (1T, `0.877x`), `3.922 ms` (2T, `1.323x`), `3.732 ms` (4T, `1.390x`), `2.548 ms` (8T, `2.035x`).
+- OpenMP `unsynchronized` (10M): lost 50% to 75% of updates at 2T–8T (`252,500,000` / `126,250,000`).
+- OpenMP `atomic` / `critical` (250K, seq `0.080 ms`): `atomic` `6.982 ms` at 8T (`0.011x`), `critical` `23.247 ms` at 8T (`0.003x`).
+- Task 2 live concurrent test (`Demo`, 800 trials, X=100, +50 / -20): `unsynchronized` `17.75%` correct; `atomic` and `mutex` `100%`.
+- MPI `reduce` (`Native` MS-MPI, 10M ints, 5-run median): `36.525 ms` (1P, `79.5%` comm), `26.826 ms` (2P, `84.4%`), `26.139 ms` (4P, `91.0%`), `31.777 ms` (8P, `96.8%` comm; compute `1.017 ms`).
+- MPI one-sided RMA (`dsm_rma.exe`, 4P on 1 PC, 4 KB window, 5-run median, `Get` & `Put->Get` verified MATCH): local `MPI_Get` `1.4368 us` vs remote `12.5706 us` (`8.75x`); local `MPI_Put` `3.5590 us` vs remote `12.9323 us` (`3.63x`). Not a full DSM; single-PC timings are not network measurements.
 
 ## Native Source Code & APIs
 
