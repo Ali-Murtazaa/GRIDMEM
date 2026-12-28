@@ -224,8 +224,14 @@ const actions = {
         body: JSON.stringify({ n: 10_000_000, ...cfg }),
       });
       if (!res.ok) throw new Error('MPI benchmark failed');
-      state.data.mpi = await res.json();
-      toast('MPI distributed-memory telemetry updated!', 'ok');
+      const data = await res.json();
+      if (data.storedSlot === 'mpiDemo') {
+        state.data.mpiDemo = data;
+        toast('Demo latency/imbalance telemetry saved separately (Native MPI preserved)!', 'ok');
+      } else {
+        state.data.mpi = data;
+        toast('MPI telemetry updated!', 'ok');
+      }
       renderView();
     } catch (err) {
       toast(err.message, 'err');

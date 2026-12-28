@@ -4,6 +4,7 @@ let mpiForm = { latencyMs: 0, imbalancePct: 0, mode: 'reduce' };
 
 export function renderTask4(container, state, actions) {
   const mpi = state.data?.mpi;
+  const mpiDemo = state.data?.mpiDemo;
   const omp = state.data?.openmp;
   const dsmModel = state.data?.dsmModel || [];
 
@@ -182,6 +183,35 @@ export function renderTask4(container, state, actions) {
           </table>
         </div>
       </section>
+      ${mpiDemo ? `
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">Separate Demo Run (Injected Latency / Imbalance) <span class="badge b-amber">Demo</span></h3>
+            <p class="card-desc">Stored separately in <code>latest_results.json → mpiDemo</code> so Native MPI measurements remain untouched · <code>mode=${mpiDemo.mode}</code> · <code>latency=${mpiDemo.latencyMs}ms</code> · <code>imbalance=${mpiDemo.imbalancePct}%</code></p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th class="num">Procs</th><th class="num">Scatter (ms)</th><th class="num">Compute (ms)</th><th class="num">Reduce (ms)</th><th class="num">Total (ms)</th><th class="num">Comm %</th><th class="num">Imb. Ratio</th><th>Valid</th></tr>
+            </thead>
+            <tbody>
+              ${mpiDemo.results.map((r) => `
+                <tr>
+                  <td class="num"><strong>${r.processes}</strong></td>
+                  <td class="num">${r.scatterMs.toFixed(2)}</td>
+                  <td class="num">${r.computeMs.toFixed(2)}</td>
+                  <td class="num">${r.reduceMs.toFixed(3)}</td>
+                  <td class="num">${r.totalMs.toFixed(2)}</td>
+                  <td class="num">${r.commPct.toFixed(1)}%</td>
+                  <td class="num">${r.loadImbalanceRatio.toFixed(2)}×</td>
+                  <td>${r.correct ? '<span class="badge b-emerald">OK</span>' : '<span class="badge b-rose">ERR</span>'}</td>
+                </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+      </section>` : ''}
     </div>
   `;
 

@@ -713,6 +713,7 @@ export async function runFullSuiteAndSave() {
     openmp,
     mpi,
     mpiSendRecv,
+    mpiDemo: null,
     raceLab: {
       unsynchronized: raceUnsync,
       atomic: raceAtomic,

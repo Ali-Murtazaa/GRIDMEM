@@ -109,7 +109,7 @@ Executed on **`Intel(R) Core(TM) i5-10200H CPU @ 2.40GHz`** using two concurrent
 
 | Synchronization Mode | Source | Correctness Rate (`X = 130`) | Classification |
 | --- | --- | --- | --- |
-| **Unsynchronized** | **Demo** | **19.88%** | **FAIL (Lost Updates)** |
+| **Unsynchronized** | **Demo** | **17.75%** | **FAIL (Lost Updates)** |
 | **Atomic (`Atomics.add`)** | **Demo** | **100.0%** | **PASS** |
 | **Mutex (Spinlock)** | **Demo** | **100.0%** | **PASS** |
 
@@ -129,32 +129,32 @@ Executed on **`Intel(R) Core(TM) i5-10200H CPU @ 2.40GHz`** using two concurrent
 ### 3.1 Dataset & Expected Checksum
 - `N = 10,000,000` 32-bit integers (`38.15 MiB`), initialized deterministically as `A[i] = (i % 100) + 1`.
 - Closed-form expected sum: `(10,000,000 / 100) * (100 * 101 / 2) = 100,000 * 5,050 = 505,000,000`.
-- Standalone native C sequential baseline (`sequential_sum.exe`, avg of 5 runs): **`6.2052 ms`** (**`1,611.56 M ints/s`**), verified sum = `505,000,000`.
-- OpenMP suite sequential baseline (`openmp_sum.exe`, median of 5 runs): **`7.621 ms`** (`250K` baseline: **`0.151 ms`**).
+- Snapshot: `data/latest_results.json` (`2026-12-28T20:55:45.809Z`).
+- OpenMP suite sequential baseline (`openmp_sum.exe`, median of 5 runs): **`5.187 ms`** (`250K` baseline: **`0.080 ms`**).
 
 ### 3.2 Measured Native OpenMP Results (**Native**, 5-run median, `QueryPerformanceCounter`)
 
 | Mode | Dataset N | Threads | Median (ms) | Speedup | Sum | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| Sequential | 10M | 1 | 7.621 | 1.00× | 505,000,000 | MATCH |
-| `reduction` | 10M | 1 | 9.334 | 0.82× | 505,000,000 | MATCH |
-| `reduction` | 10M | 2 | 3.969 | 1.92× | 505,000,000 | MATCH |
-| `reduction` | 10M | 4 | **2.855** | **2.67×** | 505,000,000 | MATCH |
-| `reduction` | 10M | 8 | 3.230 | 2.36× | 505,000,000 | MATCH |
-| `unsynchronized` | 10M | 2 | 4.419 | — | **252,500,000** | **RACE!** |
-| `unsynchronized` | 10M | 4 | 3.019 | — | **126,250,000** | **RACE!** |
-| `unsynchronized` | 10M | 8 | 2.480 | — | **126,250,000** | **RACE!** |
-| `false_sharing` | 10M | 2 | 8.026 | — | 505,000,000 | MATCH |
-| `padded_local` | 10M | 2 | **5.107** | — | 505,000,000 | MATCH |
-| `atomic` | 250K | 1 / 4 / 8 | 2.562 / 7.934 / 8.091 | 0.059× / 0.019× / 0.019× | 12,625,000 | MATCH |
-| `critical` | 250K | 1 / 4 / 8 | 7.481 / 11.115 / **21.894** | 0.020× / 0.014× / **0.007×** | 12,625,000 | MATCH |
+| Sequential | 10M | 1 | 5.187 | 1.00× | 505,000,000 | MATCH |
+| `reduction` | 10M | 1 | 5.913 | 0.88× | 505,000,000 | MATCH |
+| `reduction` | 10M | 2 | 3.922 | 1.32× | 505,000,000 | MATCH |
+| `reduction` | 10M | 4 | 3.732 | 1.39× | 505,000,000 | MATCH |
+| `reduction` | 10M | 8 | **2.548** | **2.04×** | 505,000,000 | MATCH |
+| `unsynchronized` | 10M | 2 | 3.822 | — | **252,500,000** | **RACE!** |
+| `unsynchronized` | 10M | 4 | 5.175 | — | **252,500,000** | **RACE!** |
+| `unsynchronized` | 10M | 8 | 2.274 | — | **126,250,000** | **RACE!** |
+| `false_sharing` | 10M | 2 / 4 / 8 | 3.561 / 8.177 / 2.460 | — | 505,000,000 | MATCH |
+| `padded_local` | 10M | 2 / 4 / 8 | 3.772 / 13.351 / 2.776 | — | 505,000,000 | MATCH |
+| `atomic` | 250K | 1 / 2 / 4 / 8 | 2.280 / 2.439 / 13.033 / 6.982 | 0.035× / 0.033× / 0.006× / 0.011× | 12,625,000 | MATCH |
+| `critical` | 250K | 1 / 2 / 4 / 8 | 7.529 / 13.034 / 13.766 / **23.247** | 0.011× / 0.006× / 0.006× / **0.003×** | 12,625,000 | MATCH |
 
 ### 3.3 Performance Analysis
-- **Modest Speedup & Memory-Bandwidth Ceiling:** On this 4-core / 8-thread laptop CPU (`i5-10200H`), `reduction` peaked at **`2.67×`** at 4 threads and *slightly regressed* to **`2.36×`** at 8 threads (hyperthreading contention + memory-bandwidth saturation for simple integer addition).
-- **1-Thread OpenMP Overhead:** `reduction` at 1T (`9.334 ms`) was slower than plain sequential (`7.621 ms`) due to OpenMP runtime initialization/dispatch overhead.
-- **Data Races:** Omitting synchronization lost **50%–75%** of updates at 2T–8T — faster wall time is meaningless when the sum is wrong!
-- **Synchronization Cost:** On 250K updates (`0.151 ms` sequential), `atomic` at 8T took `8.091 ms` and `critical` took **`21.894 ms`**.
-- **False Sharing:** At 2 threads, adjacent 8-byte slots (`8.026 ms`) were noticeably slower than 64-byte padded slots (`5.107 ms`); at 4T and 8T the difference vanished within measurement noise (`2.989 ms` vs `3.459 ms`, `2.659 ms` vs `2.721 ms`).
+- **Modest Speedup & Memory-Bandwidth Ceiling:** On this 4-core / 8-thread laptop CPU (`i5-10200H`), `reduction` reached **`2.04×`** at 8 threads (`2.548 ms` vs `5.187 ms` sequential). Simple integer summation is memory-bandwidth bound and noisy on a shared desktop OS.
+- **1-Thread OpenMP Overhead:** `reduction` at 1T (`5.913 ms`) was slightly slower than plain sequential (`5.187 ms`) due to OpenMP runtime dispatch overhead.
+- **Data Races:** Omitting synchronization lost **50%–75%** of updates at 2T–8T — faster wall time is meaningless when the sum is wrong.
+- **Synchronization Cost:** On 250K updates (`0.080 ms` sequential), `atomic` at 8T took `6.982 ms` and `critical` took **`23.247 ms`**.
+- **False Sharing:** On this run, `false_sharing` vs `padded_local` showed no clear penalty (`3.561` vs `3.772 ms` at 2T; `2.460` vs `2.776 ms` at 8T) — GCC register/scheduling behavior and OS jitter dominated at this small per-run duration.
 
 ---
 
@@ -164,32 +164,32 @@ Executed on **`Intel(R) Core(TM) i5-10200H CPU @ 2.40GHz`** using two concurrent
 
 | Procs | Scatter (ms) | Compute (ms) | Reduce (ms) | Comm (ms) | Total (ms) | Comm % | Load Imb. Ratio | Valid |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 18.828 | 8.081 | 0.031 | 22.581 | 30.662 | 73.6% | 1.00× | OK |
-| 2 | 27.899 | 5.779 | 0.045 | 28.209 | 33.988 | 83.0% | 1.17× | OK |
-| 4 | 33.337 | 2.316 | 10.883 | 38.467 | 40.783 | 94.3% | 1.19× | OK |
-| 8 | 73.059 | **1.691** | 41.343 | 79.746 | 81.436 | **97.9%** | 1.94× | OK |
+| 1 | 28.075 | 7.490 | 0.036 | 29.034 | 36.525 | 79.5% | 1.00× | OK |
+| 2 | 21.519 | 4.186 | 0.045 | 22.640 | 26.826 | 84.4% | 1.05× | OK |
+| 4 | 23.492 | 2.340 | 7.613 | 23.799 | 26.139 | 91.0% | 1.36× | OK |
+| 8 | 29.995 | **1.017** | 12.572 | 30.760 | 31.777 | **96.8%** | 1.39× | OK |
 
-*(All sums verified: `505,000,000`. Sequential reference: `9.865 ms`. `comm_ms = max(0, total_ms - compute_ms)` so `comm_pct` is bounded in `[0, 100]`.)*
+*(All sums verified: `505,000,000`. Sequential reference: `7.617 ms`. `comm_ms = max(0, total_ms - compute_ms)` so `comm_pct` is bounded in `[0, 100]`. Demo latency/imbalance runs are stored separately under `mpiDemo` so Native MPI results are never overwritten.)*
 
 **Manual Binary-Tree `MPI_Send`/`MPI_Recv` (`mode=send_recv`, Native, 5-run median):**
-- 1P: `31.887 ms` (`77.0%` comm) · 2P: `36.470 ms` (`86.1%`) · 4P: `39.368 ms` (`92.8%`) · 8P: `45.847 ms` (`97.7%`). All sums verified `505,000,000`.
+- 1P: `24.620 ms` (`77.1%` comm) · 2P: `24.412 ms` (`85.0%`) · 4P: `23.687 ms` (`92.6%`) · 8P: `26.572 ms` (`96.4%`). All sums verified `505,000,000`.
 
 ### 4.2 Why Adding MPI Processes Does Not Always Reduce Execution Time
-1. **Communication Dominates Compute:** Scattering 38.15 MiB takes `18.8–73.1 ms` while local summation finishes in only `1.69–8.08 ms` — communication accounts for **73.6%–97.9%** of total runtime!
-2. **Overall Slowdown:** Even though the compute phase shrinks by `4.8×` from 1P→8P (`8.081` → `1.691 ms`), end-to-end total time gets **`2.66×` slower** (`30.662` → `81.436 ms`) and is much slower than native sequential (`6.205 ms`).
-3. **Oversubscription & Load Imbalance:** On a 4-physical-core / 8-thread CPU, 8 MPI processes compete for cache/memory bandwidth and OS scheduling (load imbalance rises to **`1.94×`**).
+1. **Communication Dominates Compute:** Scattering 38.15 MiB takes `21.5–30.0 ms` while local summation finishes in only `1.02–7.49 ms` — communication accounts for **79.5%–96.8%** of total runtime.
+2. **Slower Than Sequential:** Even though the compute phase shrinks from `7.490` → `1.017 ms`, end-to-end total time (`26.139–36.525 ms`) remains **3.4×–4.8× slower** than the MPI sequential reference (`7.617 ms`).
+3. **Oversubscription & Load Imbalance:** On a 4-physical-core / 8-thread CPU, load imbalance rises from `1.00×` (1P) to `1.39×` (8P).
 
 ### 4.3 Real MPI One-Sided RMA Shared-Window Experiment (`cpp/src/dsm_rma.c` — **Native**, 1 PC)
 
-Measured on host `Devil` (`np = 4`, `4096-byte` window payload = `512 × int64_t`, `1,000` ops/run, **median of 5 runs**, `verify_ok = true`):
+Measured on host `Devil` (`np = 4`, `4096-byte` window payload = `512 × int64_t`, `1,000` ops/run, **median of 5 runs**, `Verify Get = MATCH`, `Verify Put->Get = MATCH` with new distinct values written and read back):
 
 | Access Pattern | Mechanism | Median Time (µs / op) | vs Local MPI Op |
 | --- | --- | --- | --- |
-| Direct local DRAM | `memcpy` (no MPI lock) | `0.0906 µs` (`0.0818 µs` JSON) | — |
-| Local `MPI_Get` | `MPI_Win_lock` + `MPI_Get` + `MPI_Win_unlock` (rank 0 → 0) | `1.5783 µs` (`1.5321 µs` JSON) | `1.00×` |
-| Remote `MPI_Get` | `MPI_Win_lock` + `MPI_Get` + `MPI_Win_unlock` (rank 0 → 1) | `10.6776 µs` (`11.3190 µs` JSON) | **`6.77×`** (`7.39×`) |
-| Local `MPI_Put` | `MPI_Win_fence` + `MPI_Put` (rank 0 → 0) | `4.1604 µs` (`3.5055 µs` JSON) | `1.00×` |
-| Remote `MPI_Put` | `MPI_Win_fence` + `MPI_Put` (rank 0 → 1) | `11.1811 µs` (`12.1442 µs` JSON) | **`2.69×`** (`3.46×`) |
+| Direct local DRAM | `memcpy` (no MPI lock) | `0.0870 µs` | — |
+| Local `MPI_Get` | `MPI_Win_lock` + `MPI_Get` + `MPI_Win_unlock` (rank 0 → 0) | `1.4368 µs` | `1.00×` |
+| Remote `MPI_Get` | `MPI_Win_lock` + `MPI_Get` + `MPI_Win_unlock` (rank 0 → 1) | `12.5706 µs` | **`8.75×`** |
+| Local `MPI_Put` | `MPI_Win_fence` + `MPI_Put` (rank 0 → 0) | `3.5590 µs` | `1.00×` |
+| Remote `MPI_Put` | `MPI_Win_fence` + `MPI_Put` (rank 0 → 1) | `12.9323 µs` | **`3.63×`** |
 
 > **Important Limitation:** This program uses MPI-3 one-sided RMA windows (`MPI_Win_allocate`, `MPI_Win_lock`, `MPI_Get`, `MPI_Put`, `MPI_Win_fence`). It is **NOT** a full Distributed Shared Memory system with automatic cache coherence or page-fault trapping. Moreover, **single-PC results use local shared-memory/loopback transport and are NOT real network measurements**. *(Note: MS-MPI 10.1 hung on repeated passive-target `MPI_Win_lock(MPI_LOCK_EXCLUSIVE)` + `MPI_Put` across ranks, so `Put` uses active-target `MPI_Win_fence` epochs.)*
 

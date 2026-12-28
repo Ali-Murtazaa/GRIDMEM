@@ -78,21 +78,20 @@ Modern data-intensive workloads routinely span multiple processor cores and inte
 
 ### Measured Results (`N = 10,000,000` integers, `Intel(R) Core(TM) i5-10200H CPU @ 2.40GHz`, 8 logical cores, 15.78 GB RAM)
 
-> **Toolchain:** MSYS2 UCRT64 GCC `16.2.0` (`-O3`, OpenMP via `libgomp`) and Microsoft MPI `10.1` (`-lmsmpi`, `mpiexec`). Native OpenMP and MPI results below are **medians of 5 runs**. The Node.js `worker_threads` / `child_process` runtime remains as an automatic **Demo** fallback when native binaries are absent.
+> **Toolchain:** MSYS2 UCRT64 GCC `16.2.0` (`-O3`, OpenMP via `libgomp`) and Microsoft MPI `10.1` (`-lmsmpi`, `mpiexec`). Snapshot: `data/latest_results.json` (`2026-12-28T20:55:45.809Z`). Native OpenMP and MPI results below are **medians of 5 runs**. The Node.js `worker_threads` / `child_process` runtime remains as an automatic **Demo** fallback (and injected latency/imbalance runs are stored separately under `mpiDemo`).
 
 | Experiment / Mode | Source | Units | Median Time | Notable Metric | Correctness |
 | --- | --- | --- | --- | --- | --- |
-| Sequential Baseline (`sequential_sum.exe`) | **Native** | 1 | `6.205 ms` (avg) | `1,611.6 M ints/s` | Match (`505,000,000`) |
-| OpenMP Sequential Baseline (`openmp_sum.exe`) | **Native** | 1 | `7.621 ms` | 5-run median | Match (`505,000,000`) |
-| OpenMP `reduction` | **Native** | 4T / 8T | `2.855 ms` / `3.230 ms` | **`2.67×`** / `2.36×` speedup | Match (`505,000,000`) |
-| OpenMP `unsynchronized` (10M) | **Native** | 2T / 4T / 8T | `4.419` / `3.019` / `2.480 ms` | Lost 50%–75% of updates | **Race (Corrupt)** |
-| OpenMP `atomic` (250K, seq `0.151 ms`) | **Native** | 1T / 8T | `2.562 ms` / `8.091 ms` | `0.019×` at 8T | Match (`12,625,000`) |
-| OpenMP `critical` (250K, seq `0.151 ms`) | **Native** | 1T / 8T | `7.481 ms` / `21.894 ms` | `0.007×` at 8T | Match (`12,625,000`) |
-| OpenMP `false_sharing` vs `padded_local` | **Native** | 2T | `8.026 ms` vs `5.107 ms` | ~36% slower when unpadded | Match (`505,000,000`) |
-| MPI `reduce` (`mpi_sum.exe`) | **Native** | 1P / 4P / 8P | `30.66` / `40.78` / `81.44 ms` | `73.6%`→`97.9%` comm (compute `1.69 ms` at 8P) | Match (`505,000,000`) |
-| MPI `send_recv` binary tree (`mpi_sum.exe`) | **Native** | 1P / 4P / 8P | `31.89` / `39.37` / `45.85 ms` | `77.0%`→`97.7%` comm | Match (`505,000,000`) |
-| Race Lab (`800` trials, 2 threads) | **Demo** | 2T | — | Unsync `19.88%` vs Atomic/Mutex `100%` | Verified |
-| MPI One-Sided RMA (`dsm_rma.exe`, 4 KB) | **Native** | 4P (1 PC) | `1.53 µs` local / `11.32 µs` remote `Get` | `7.39×` remote/local ratio (not network!) | Match (`verify_ok`) |
+| OpenMP Sequential Baseline (`openmp_sum.exe`) | **Native** | 1 | `5.187 ms` | 5-run median (`250K` seq: `0.080 ms`) | Match (`505,000,000`) |
+| OpenMP `reduction` | **Native** | 1T / 2T / 4T / 8T | `5.913` / `3.922` / `3.732` / `2.548 ms` | `0.88×` / `1.32×` / `1.39×` / **`2.04×`** | Match (`505,000,000`) |
+| OpenMP `unsynchronized` (10M) | **Native** | 2T / 4T / 8T | `3.822` / `5.175` / `2.274 ms` | Lost 50%–75% of updates | **Race (Corrupt)** |
+| OpenMP `atomic` (250K, seq `0.080 ms`) | **Native** | 1T / 8T | `2.280 ms` / `6.982 ms` | `0.011×` at 8T | Match (`12,625,000`) |
+| OpenMP `critical` (250K, seq `0.080 ms`) | **Native** | 1T / 8T | `7.529 ms` / `23.247 ms` | `0.003×` at 8T | Match (`12,625,000`) |
+| OpenMP `false_sharing` vs `padded_local` | **Native** | 2T / 8T | `3.561` vs `3.772 ms` / `2.460` vs `2.776 ms` | No clear penalty on this run | Match (`505,000,000`) |
+| MPI `reduce` (`mpi_sum.exe`, seq ref `7.617 ms`) | **Native** | 1P / 2P / 4P / 8P | `36.53` / `26.83` / `26.14` / `31.78 ms` | `79.5%`→`96.8%` comm (compute `1.017 ms` at 8P) | Match (`505,000,000`) |
+| MPI `send_recv` binary tree (`mpi_sum.exe`) | **Native** | 1P / 2P / 4P / 8P | `24.62` / `24.41` / `23.69` / `26.57 ms` | `77.1%`→`96.4%` comm | Match (`505,000,000`) |
+| Race Lab (`800` trials, 2 threads) | **Demo** | 2T | — | Unsync `17.75%` vs Atomic/Mutex `100%` | Verified |
+| MPI One-Sided RMA (`dsm_rma.exe`, 4 KB) | **Native** | 4P (1 PC) | `1.44 µs` local / `12.57 µs` remote `Get` | `8.75×` `Get` / `3.63×` `Put` ratio (not network!) | `Get` & `Put→Get` MATCH |
 
 > **Important Honesty Note:** `dsm_rma.exe` uses MPI-3 one-sided shared windows (`MPI_Win_allocate`, `MPI_Win_lock`, `MPI_Get`, `MPI_Put`, `MPI_Win_fence`). It is **not** a full DSM with automatic cache coherence or page-fault trapping, and **single-PC results are NOT network measurements**. For 4-node MSI directory simulation, see `dsm_prototype.cpp` (**Simulated**).
 

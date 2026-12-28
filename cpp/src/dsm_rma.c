@@ -7,26 +7,22 @@
  *
  * Uses MPI-3 one-sided APIs:
  *   - MPI_Win_allocate : Allocate a window exposed to all ranks
- *   - MPI_Win_lock     : Passive-target epoch synchronization (exclusive/shared)
+ *   - MPI_Win_lock     : Passive-target epoch synchronization (shared Get)
  *   - MPI_Get          : Read from a target rank's window (local or remote)
- *   - MPI_Put          : Write to a target rank's window (local or remote)
- *   - MPI_Win_unlock   : Complete and flush the passive-target epoch
+ *   - MPI_Put          : Write new values to a target rank's window
+ *   - MPI_Win_fence    : Active-target epoch sync for Put (avoids MS-MPI 10.1
+ *                        passive-target MPI_LOCK_EXCLUSIVE Put hang)
+ *   - MPI_Win_unlock   : Complete and flush passive-target Get epoch
  *
- * IMPORTANT LIMITATIONS (be explicit when reporting results!):
+ * Verifies BOTH:
+ *   1. Initial window read via MPI_Get (verify_ok)
+ *   2. Writing NEW distinct values via MPI_Put and reading every element back
+ *      via MPI_Get to prove the target window actually updated (put_verify_ok)
+ *
+ * IMPORTANT LIMITATIONS:
  *   1. This is NOT a full Distributed Shared Memory (DSM) system with automatic
  *      hardware/OS page-fault trapping or automatic MSI/MESI cache coherence.
- *      Every remote access is an explicit MPI_Get/MPI_Put inside a lock epoch.
- *   2. When run on a single PC (e.g., `mpiexec -n 4 dsm_rma.exe`), MS-MPI uses
- *      local shared-memory/loopback transport. Those timings are NOT real
- *      network measurements!
- *
- * Build (Windows MinGW-w64 + MS-MPI):
- *   gcc -O3 -std=c11 -I"C:/Program Files (x86)/Microsoft SDKs/MPI/Include" \
- *       cpp/src/dsm_rma.c -L"C:/Program Files (x86)/Microsoft SDKs/MPI/Lib/x64" \
- *       -lmsmpi -o cpp/bin/dsm_rma.exe
- *
- * Run (single PC):
- *   mpiexec -n 4 cpp/bin/dsm_rma.exe --json
+ *   2. Single-PC runs use local shared-memory/loopback transport, NOT a real network.
  */
 
 #include <stdio.h>
@@ -48,7 +44,8 @@ static double median_of(double *arr, int count) {
 }
 
 static double measure_get_us(MPI_Win win, int target_rank, int64_t *buf,
-                             int count, int iters, int *verify_ok) {
+                             int count, int iters, int64_t expected_base,
+                             int *verify_ok) {
     double t0 = MPI_Wtime();
     for (int i = 0; i < iters; i++) {
         MPI_Win_lock(MPI_LOCK_SHARED, target_rank, MPI_MODE_NOCHECK, win);
@@ -56,9 +53,13 @@ static double measure_get_us(MPI_Win win, int target_rank, int64_t *buf,
         MPI_Win_unlock(target_rank, win);
     }
     double t1 = MPI_Wtime();
-    if (verify_ok && count > 0) {
-        int64_t expected_first = (int64_t)(target_rank + 1) * 1000LL;
-        if (buf[0] != expected_first) *verify_ok = 0;
+    if (verify_ok) {
+        for (int i = 0; i < count; i++) {
+            if (buf[i] != expected_base + (int64_t)i) {
+                *verify_ok = 0;
+                break;
+            }
+        }
     }
     return ((t1 - t0) * 1e6) / (double)iters;
 }
@@ -77,6 +78,20 @@ static double measure_put_fence_us(MPI_Win win, int target_rank, const int64_t *
     return ((t1 - t0) * 1e6) / (double)iters;
 }
 
+static int verify_readback(MPI_Win win, int target_rank, int64_t *readback,
+                           int count, int64_t expected_base) {
+    memset(readback, 0, (size_t)count * sizeof(int64_t));
+    MPI_Win_lock(MPI_LOCK_SHARED, target_rank, MPI_MODE_NOCHECK, win);
+    MPI_Get(readback, count, MPI_INT64_T, target_rank, 0, count, MPI_INT64_T, win);
+    MPI_Win_unlock(target_rank, win);
+    for (int i = 0; i < count; i++) {
+        if (readback[i] != expected_base + (int64_t)i) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 int main(int argc, char **argv) {
     MPI_Init(&argc, &argv);
 
@@ -85,7 +100,7 @@ int main(int argc, char **argv) {
     MPI_Comm_size(MPI_COMM_WORLD, &size);
 
     int json_mode = 0;
-    int iters = 2000;
+    int iters = 1000;
     int runs = 5;
     int page_ints = 512; /* 512 * 8 bytes = 4096 bytes (4 KB page equivalent) */
 
@@ -116,32 +131,39 @@ int main(int argc, char **argv) {
     MPI_Win_allocate(win_bytes, (int)sizeof(int64_t), MPI_INFO_NULL,
                      MPI_COMM_WORLD, &win_base, &win);
 
-    /* Initialize each rank's local window with deterministic values */
+    int64_t local_expected = 1000LL;
+    int64_t remote_rank = (size > 1) ? 1 : 0;
+    int64_t remote_expected = (remote_rank + 1) * 1000LL;
+
+    /* Initialize each rank's local window with deterministic initial values */
     for (int i = 0; i < page_ints; i++) {
         win_base[i] = (int64_t)(rank + 1) * 1000LL + (int64_t)i;
     }
     MPI_Barrier(MPI_COMM_WORLD);
 
     int64_t *scratch = (int64_t *)malloc((size_t)page_ints * sizeof(int64_t));
-    if (!scratch) {
+    int64_t *readback = (int64_t *)malloc((size_t)page_ints * sizeof(int64_t));
+    if (!scratch || !readback) {
         fprintf(stderr, "Allocation failed\n");
+        free(scratch);
+        free(readback);
         MPI_Win_free(&win);
         MPI_Finalize();
         return 1;
     }
 
-    int remote_rank = (size > 1) ? 1 : 0;
     int verify_ok = 1;
+    int put_verify_ok = 1;
 
     double local_get_samples[31] = {0};
     double local_put_samples[31] = {0};
     double remote_get_samples[31] = {0};
     double remote_put_samples[31] = {0};
-    double direct_local_ns_samples[31] = {0};
+    double direct_local_samples[31] = {0};
 
-    /* Warm-up passive-target Get before mixing with fence epochs */
+    /* Warm-up passive-target Get before entering fence epochs */
     if (rank == 0) {
-        (void)measure_get_us(win, 0, scratch, page_ints, 20, &verify_ok);
+        (void)measure_get_us(win, 0, scratch, page_ints, 20, local_expected, &verify_ok);
     }
     MPI_Barrier(MPI_COMM_WORLD);
 
@@ -149,9 +171,9 @@ int main(int argc, char **argv) {
         for (int r = 0; r < runs; r++) {
             (void)measure_put_fence_us(win, 0, scratch, page_ints, iters, rank);
             if (size > 1) {
-                (void)measure_put_fence_us(win, remote_rank, scratch, page_ints, iters, rank);
+                (void)measure_put_fence_us(win, (int)remote_rank, scratch, page_ints, iters, rank);
             }
-            MPI_Barrier(MPI_COMM_WORLD); /* Wait for rank 0's passive-target Get phase */
+            MPI_Barrier(MPI_COMM_WORLD);
             int flag = 0;
             MPI_Status st;
             while (!flag) {
@@ -168,24 +190,41 @@ int main(int argc, char **argv) {
                 memcpy(scratch, win_base, (size_t)win_bytes);
             }
             double d1 = MPI_Wtime();
-            direct_local_ns_samples[r] = ((d1 - d0) * 1e6) / (double)iters;
+            direct_local_samples[r] = ((d1 - d0) * 1e6) / (double)iters;
 
-            /* Local & Remote MPI_Put (active-target MPI_Win_fence; avoids MS-MPI passive-Put hang) */
-            for (int i = 0; i < page_ints; i++) scratch[i] = 1000LL + (int64_t)i;
+            /* Write NEW distinct values to rank 0's window and remember expected base */
+            int64_t new_local_base = 100000LL * (int64_t)(r + 1) + 1000LL;
+            for (int i = 0; i < page_ints; i++) {
+                scratch[i] = new_local_base + (int64_t)i;
+            }
             local_put_samples[r] = measure_put_fence_us(win, 0, scratch, page_ints, iters, rank);
+            local_expected = new_local_base;
 
+            /* Write NEW distinct values to rank 1's window and remember expected base */
+            int64_t new_remote_base = remote_expected;
             if (size > 1) {
+                new_remote_base = 100000LL * (int64_t)(r + 1) + (remote_rank + 1) * 1000LL;
                 for (int i = 0; i < page_ints; i++) {
-                    scratch[i] = (int64_t)(remote_rank + 1) * 1000LL + (int64_t)i;
+                    scratch[i] = new_remote_base + (int64_t)i;
                 }
-                remote_put_samples[r] = measure_put_fence_us(win, remote_rank, scratch, page_ints, iters, rank);
+                remote_put_samples[r] = measure_put_fence_us(win, (int)remote_rank, scratch, page_ints, iters, rank);
+                remote_expected = new_remote_base;
             }
 
             MPI_Barrier(MPI_COMM_WORLD);
-            /* Local & Remote MPI_Get (passive-target MPI_Win_lock / MPI_Win_unlock) */
-            local_get_samples[r] = measure_get_us(win, 0, scratch, page_ints, iters, &verify_ok);
+
+            /* Read back the NEWLY WRITTEN values and verify every single element */
+            if (!verify_readback(win, 0, readback, page_ints, local_expected)) {
+                put_verify_ok = 0;
+            }
+            if (size > 1 && !verify_readback(win, (int)remote_rank, readback, page_ints, remote_expected)) {
+                put_verify_ok = 0;
+            }
+
+            /* Measure passive-target MPI_Get verifying the new values */
+            local_get_samples[r] = measure_get_us(win, 0, scratch, page_ints, iters, local_expected, &verify_ok);
             if (size > 1) {
-                remote_get_samples[r] = measure_get_us(win, remote_rank, scratch, page_ints, iters, &verify_ok);
+                remote_get_samples[r] = measure_get_us(win, (int)remote_rank, scratch, page_ints, iters, remote_expected, &verify_ok);
             }
 
             int done = 1;
@@ -194,7 +233,7 @@ int main(int argc, char **argv) {
             }
         }
 
-        double direct_us = median_of(direct_local_ns_samples, runs);
+        double direct_us = median_of(direct_local_samples, runs);
         double lget_us = median_of(local_get_samples, runs);
         double lput_us = median_of(local_put_samples, runs);
         double rget_us = (size > 1) ? median_of(remote_get_samples, runs) : 0.0;
@@ -205,7 +244,7 @@ int main(int argc, char **argv) {
         if (json_mode) {
             printf("{\"engine\":\"native-c-mpi-rma\",\"result_source\":\"Native\","
                    "\"processes\":%d,\"host\":\"%s\",\"page_bytes\":%lld,"
-                   "\"iters\":%d,\"runs\":%d,\"verify_ok\":%s,"
+                   "\"iters\":%d,\"runs\":%d,\"verify_ok\":%s,\"put_verify_ok\":%s,"
                    "\"direct_local_memcpy_us\":%.4f,"
                    "\"local_get_us\":%.4f,\"local_put_us\":%.4f,"
                    "\"remote_get_us\":%.4f,\"remote_put_us\":%.4f,"
@@ -213,6 +252,7 @@ int main(int argc, char **argv) {
                    "\"note\":\"MPI one-sided RMA is NOT a full DSM with automatic cache coherence. Single-PC results use local shared-memory/loopback transport, not a real network.\"}\n",
                    size, proc_name, (long long)win_bytes, iters, runs,
                    verify_ok ? "true" : "false",
+                   put_verify_ok ? "true" : "false",
                    direct_us, lget_us, lput_us, rget_us, rput_us,
                    get_ratio, put_ratio);
         } else {
@@ -221,7 +261,9 @@ int main(int argc, char **argv) {
             printf("Processes (np)  : %d\n", size);
             printf("Window Payload  : %lld bytes (%d x int64_t)\n", (long long)win_bytes, page_ints);
             printf("Iterations/Run  : %d (median of %d runs)\n", iters, runs);
-            printf("Verify Read     : %s\n", verify_ok ? "MATCH" : "MISMATCH");
+            printf("Verify Get      : %s\n", verify_ok ? "MATCH" : "MISMATCH");
+            printf("Verify Put->Get : %s (new distinct payload written & read back)\n",
+                   put_verify_ok ? "MATCH" : "MISMATCH");
             printf("Direct memcpy   : %.4f us / op (local RAM, no MPI lock)\n", direct_us);
             printf("Local  MPI_Get  : %.4f us / op (rank 0 -> rank 0)\n", lget_us);
             printf("Local  MPI_Put  : %.4f us / op (rank 0 -> rank 0)\n", lput_us);
@@ -240,7 +282,8 @@ int main(int argc, char **argv) {
 
     MPI_Barrier(MPI_COMM_WORLD);
     free(scratch);
+    free(readback);
     MPI_Win_free(&win);
     MPI_Finalize();
-    return verify_ok ? 0 : 1;
+    return (verify_ok && put_verify_ok) ? 0 : 1;
 }

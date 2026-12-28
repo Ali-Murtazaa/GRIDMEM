@@ -243,10 +243,15 @@ const server = http.createServer(async (req, res) => {
         runs: rRes.value,
       });
       const latest = loadLatestResults() || { environment: detectEnvironment() };
-      latest.mpi = result;
+      const isInjectedDemo = result.resultSource === 'Demo' && (latRes.value > 0 || imbRes.value > 0);
+      if (isInjectedDemo) {
+        latest.mpiDemo = result;
+      } else {
+        latest.mpi = result;
+      }
       latest.generatedAt = new Date().toISOString();
       saveLatestResults(latest);
-      return sendJson(res, 200, result);
+      return sendJson(res, 200, { ...result, storedSlot: isInjectedDemo ? 'mpiDemo' : 'mpi' });
     }
     if (pathname === '/api/run/race' && req.method === 'POST') {
       const body = await readJsonBody(req);
