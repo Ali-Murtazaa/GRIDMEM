@@ -5,6 +5,8 @@ import { renderTask3 } from './views/task3_openmp.js';
 import { renderTask4 } from './views/task4_mpi.js';
 import { renderTask5 } from './views/task5_analysis.js';
 import { renderReportAndCode } from './views/report_code.js';
+import { renderCluster } from './views/cluster.js';
+import { renderClusterAnalytics } from './views/cluster_analytics.js';
 
 const DEFAULT_BASE_URL = 'https://gridmem.edu.pk';
 
@@ -57,6 +59,20 @@ const ROUTES = {
     h1: 'Technical Report & Source Code Repository',
     sub: 'Deliverables · Printable Academic PDF Report + OpenMP, MPI & DSM Prototype Code',
     desc: 'Read, download, or print the complete 30-mark PDC CCP technical report and browse compile-ready C/C++ OpenMP, MPI, and Software DSM prototype implementations.',
+  },
+  cluster: {
+    slug: '/cluster',
+    title: 'Heterogeneous Cluster & Jobs | GRIDMEM',
+    h1: 'Heterogeneous Cluster & Job Scheduler',
+    sub: 'Live Workers · Remote CPU Execution · Explainable Scheduler · Explicit DSM API',
+    desc: 'Monitor registered physical workers, submit allow-listed CPU workloads, inspect explainable scheduling decisions, and coordinate explicit DSM objects.',
+  },
+  clusterAnalytics: {
+    slug: '/cluster-analytics',
+    title: 'Cluster Graphs & Timeline | GRIDMEM',
+    h1: 'Cluster Graphs & Execution Timeline',
+    sub: 'Live Gantt Timeline · Queue vs Compute Line Graph · Per-Worker Breakdown',
+    desc: 'Interactive measured graphs showing worker timelines, queue wait, compute time, transfer overhead, and cumulative utilization across cluster jobs.',
   },
 };
 
@@ -160,6 +176,8 @@ function renderView() {
   else if (state.view === 'task4') renderTask4(container, state, actions);
   else if (state.view === 'task5') renderTask5(container, state, actions);
   else if (state.view === 'report') renderReportAndCode(container, state, actions);
+  else if (state.view === 'cluster') renderCluster(container, state, actions);
+  else if (state.view === 'clusterAnalytics') renderClusterAnalytics(container, state, actions);
   document.querySelector('.sidebar')?.classList.remove('open');
 }
 

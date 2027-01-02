@@ -1,4 +1,5 @@
 import http from 'node:http';
+import https from 'node:https';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,10 +11,48 @@ import {
   runFullSuiteAndSave,
 } from './benchmark_runner.mjs';
 import { SITE_CONFIG, ROUTES, ROUTE_BY_SLUG } from './site_config.mjs';
+import {
+  PROTOCOL_VERSION,
+  extractBearerToken,
+  generateToken,
+  hashToken,
+  safeEqualHex,
+  isValidWorkerId,
+  validateJobPayload,
+} from './cluster/protocol.mjs';
+import { ClusterRegistry } from './cluster/registry.mjs';
+import { ClusterScheduler } from './cluster/scheduler.mjs';
+import { JobManager } from './cluster/jobs.mjs';
+import { DsmObjectRuntime } from './cluster/dsm_runtime.mjs';
+import { buildMultiHostMpiPlan } from './cluster/mpi_hosts.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..');
+
+// Load optional .env file (zero dependencies; never overrides existing process.env)
+function loadDotEnv(envPath) {
+  if (!fs.existsSync(envPath)) return;
+  try {
+    const lines = fs.readFileSync(envPath, 'utf8').split(/\r?\n/);
+    for (const raw of lines) {
+      const line = raw.trim();
+      if (!line || line.startsWith('#')) continue;
+      const eq = line.indexOf('=');
+      if (eq <= 0) continue;
+      const key = line.slice(0, eq).trim();
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) || process.env[key] !== undefined) continue;
+      let val = line.slice(eq + 1).trim();
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1);
+      }
+      process.env[key] = val;
+    }
+  } catch {
+    // ignore unreadable .env
+  }
+}
+loadDotEnv(path.join(ROOT_DIR, '.env'));
 const FRONTEND_DIR = path.join(ROOT_DIR, 'frontend');
 const INDEX_PATH = path.join(FRONTEND_DIR, 'index.html');
 const NOT_FOUND_PATH = path.join(FRONTEND_DIR, '404.html');
@@ -21,6 +60,53 @@ const DATA_PATH = path.join(ROOT_DIR, 'data', 'latest_results.json');
 const REPORT_PATH = path.join(ROOT_DIR, 'report', 'TECHNICAL_REPORT.md');
 
 const PORT = Number(process.env.PORT || 3080);
+const HOST = process.env.HOST || '0.0.0.0';
+
+const CLUSTER_DATA_DIR = process.env.GRIDMEM_DATA_DIR
+  ? path.resolve(process.env.GRIDMEM_DATA_DIR)
+  : path.join(ROOT_DIR, 'data');
+
+const clusterRegistry = new ClusterRegistry({
+  statePath: path.join(CLUSTER_DATA_DIR, 'cluster_state.json'),
+});
+const clusterScheduler = new ClusterScheduler({
+  historyPath: path.join(CLUSTER_DATA_DIR, 'scheduler_history.json'),
+});
+const jobManager = new JobManager({
+  registry: clusterRegistry,
+  scheduler: clusterScheduler,
+  statePath: path.join(CLUSTER_DATA_DIR, 'jobs_state.json'),
+});
+const dsmRuntime = new DsmObjectRuntime({
+  statePath: path.join(CLUSTER_DATA_DIR, 'dsm_state.json'),
+});
+
+// Admin token authentication (set GRIDMEM_ADMIN_TOKEN or auto-generate per session)
+const configuredAdminToken = (process.env.GRIDMEM_ADMIN_TOKEN || '').trim();
+const adminTokenPlain = configuredAdminToken || `gma_${generateToken(20)}`;
+const adminTokenHash = hashToken(adminTokenPlain);
+
+function extractAdminToken(req) {
+  const headerToken = req.headers?.['x-admin-token'];
+  if (typeof headerToken === 'string' && headerToken.trim()) return headerToken.trim();
+  return extractBearerToken(req);
+}
+
+function isAuthorizedAdmin(req) {
+  const token = extractAdminToken(req);
+  if (!token) return false;
+  return safeEqualHex(adminTokenHash, hashToken(token));
+}
+
+function isAuthorizedAdminOrWorker(req) {
+  if (isAuthorizedAdmin(req)) return true;
+  const workerId = req.headers?.['x-worker-id'];
+  const bearer = extractBearerToken(req);
+  if (typeof workerId === 'string' && isValidWorkerId(workerId) && bearer) {
+    return Boolean(clusterRegistry.authenticateWorker(workerId, bearer));
+  }
+  return false;
+}
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -166,7 +252,7 @@ function sendNotFound(res, requestedPath) {
   res.end(html);
 }
 
-const server = http.createServer(async (req, res) => {
+const requestHandler = async (req, res) => {
   const url = new URL(req.url || '/', `http://localhost:${PORT}`);
   const pathname = url.pathname;
 
@@ -294,6 +380,149 @@ const server = http.createServer(async (req, res) => {
       }
       return sendJson(res, 200, { content });
     }
+
+    // --- Cluster Controller API (Phases 1–6) ---
+    if (pathname === '/api/cluster/status' && req.method === 'GET') {
+      const workers = clusterRegistry.listWorkers();
+      return sendJson(res, 200, {
+        protocolVersion: PROTOCOL_VERSION,
+        tlsEnabled: Boolean(process.env.GRIDMEM_TLS_CERT && process.env.GRIDMEM_TLS_KEY),
+        adminAuthRequired: true,
+        workerCount: workers.length,
+        onlineCount: workers.filter((w) => w.status === 'online').length,
+        jobCount: jobManager.listJobs().length,
+        dsmObjectCount: dsmRuntime.listObjects().length,
+      });
+    }
+    if (pathname === '/api/cluster/enrollment-token' && req.method === 'POST') {
+      if (!isAuthorizedAdmin(req)) return sendJson(res, 401, { error: 'Admin authentication required (X-Admin-Token or Bearer token)' });
+      const body = await readJsonBody(req);
+      const token = clusterRegistry.createEnrollmentToken({
+        label: typeof body.label === 'string' ? body.label : 'worker',
+        maxUses: Number.isInteger(Number(body.maxUses)) ? Number(body.maxUses) : 1,
+      });
+      return sendJson(res, 201, token);
+    }
+    if (pathname === '/api/cluster/workers' && req.method === 'GET') {
+      return sendJson(res, 200, { workers: clusterRegistry.listWorkers() });
+    }
+    if (pathname === '/api/cluster/workers/register' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const reg = clusterRegistry.registerWorker({
+        enrollmentToken: body.enrollmentToken,
+        name: body.name,
+        host: body.host,
+        resources: body.resources,
+        agentVersion: body.agentVersion,
+      });
+      if (!reg.ok) return sendJson(res, reg.status || 401, { error: reg.error });
+      return sendJson(res, 201, reg);
+    }
+    const workerActionMatch = pathname.match(/^\/api\/cluster\/workers\/([^/]+)\/(heartbeat|next-job|job-result)$/);
+    if (workerActionMatch && req.method === 'POST') {
+      const workerId = decodeURIComponent(workerActionMatch[1]);
+      const action = workerActionMatch[2];
+      if (!isValidWorkerId(workerId)) return sendJson(res, 400, { error: 'Invalid workerId format' });
+      const bearer = extractBearerToken(req);
+      const authed = clusterRegistry.authenticateWorker(workerId, bearer);
+      if (!authed) return sendJson(res, 401, { error: 'Unauthorized worker credentials' });
+
+      const body = await readJsonBody(req);
+      if (action === 'heartbeat') {
+        const hb = clusterRegistry.recordHeartbeat(workerId, body);
+        return sendJson(res, hb.ok ? 200 : 404, hb);
+      }
+      if (action === 'next-job') {
+        const task = jobManager.claimNextTaskForWorker(workerId);
+        return sendJson(res, 200, { task });
+      }
+      if (action === 'job-result') {
+        const done = jobManager.completeTask(workerId, body);
+        return sendJson(res, done.ok ? 200 : (done.status || 400), done);
+      }
+    }
+    const workerIdMatch = pathname.match(/^\/api\/cluster\/workers\/([^/]+)$/);
+    if (workerIdMatch && req.method === 'DELETE') {
+      if (!isAuthorizedAdmin(req)) return sendJson(res, 401, { error: 'Admin authentication required' });
+      const workerId = decodeURIComponent(workerIdMatch[1]);
+      const rev = clusterRegistry.revokeWorker(workerId);
+      return sendJson(res, rev.ok ? 200 : 404, rev);
+    }
+    if (pathname === '/api/cluster/jobs' && req.method === 'GET') {
+      return sendJson(res, 200, { jobs: jobManager.listJobs(100) });
+    }
+    if (pathname === '/api/cluster/jobs' && req.method === 'POST') {
+      if (!isAuthorizedAdmin(req)) return sendJson(res, 401, { error: 'Admin authentication required' });
+      const body = await readJsonBody(req);
+      const valid = validateJobPayload(body);
+      if (!valid.ok) return sendJson(res, 400, { error: valid.error });
+      const sub = jobManager.submitJob(valid.job);
+      if (!sub.ok) return sendJson(res, sub.status || 409, { error: sub.error, decision: sub.decision });
+      return sendJson(res, 201, { job: sub.job, decision: sub.job.decision });
+    }
+    const jobCancelMatch = pathname.match(/^\/api\/cluster\/jobs\/([^/]+)\/cancel$/);
+    if (jobCancelMatch && req.method === 'POST') {
+      if (!isAuthorizedAdmin(req)) return sendJson(res, 401, { error: 'Admin authentication required' });
+      const jobId = decodeURIComponent(jobCancelMatch[1]);
+      const resCancel = jobManager.cancelJob(jobId);
+      return sendJson(res, resCancel.ok ? 200 : 404, resCancel);
+    }
+    const jobIdMatch = pathname.match(/^\/api\/cluster\/jobs\/([^/]+)$/);
+    if (jobIdMatch && req.method === 'GET') {
+      const job = jobManager.getJob(decodeURIComponent(jobIdMatch[1]));
+      if (!job) return sendJson(res, 404, { error: 'Job not found' });
+      return sendJson(res, 200, { job });
+    }
+    if (pathname === '/api/cluster/audit' && req.method === 'GET') {
+      if (!isAuthorizedAdmin(req)) return sendJson(res, 401, { error: 'Admin authentication required' });
+      return sendJson(res, 200, { events: clusterRegistry.getAuditLog(100) });
+    }
+
+    // Explicit Real DSM Object/Page API (separate from educational T1 simulator)
+    if (pathname === '/api/cluster/dsm/objects' && req.method === 'GET') {
+      return sendJson(res, 200, { objects: dsmRuntime.listObjects() });
+    }
+    const dsmLockMatch = pathname.match(/^\/api\/cluster\/dsm\/objects\/([^/]+)\/(lock|unlock)$/);
+    if (dsmLockMatch && req.method === 'POST') {
+      if (!isAuthorizedAdminOrWorker(req)) return sendJson(res, 401, { error: 'Admin or valid worker authentication required' });
+      const objId = decodeURIComponent(dsmLockMatch[1]);
+      const op = dsmLockMatch[2];
+      const body = await readJsonBody(req);
+      const actor = typeof body.actor === 'string' && body.actor.trim() ? body.actor.trim().slice(0, 64) : 'controller';
+      const out = op === 'lock'
+        ? dsmRuntime.acquireLock(objId, actor, body.leaseMs)
+        : dsmRuntime.releaseLock(objId, actor);
+      return sendJson(res, out.ok ? 200 : (out.status || 400), out);
+    }
+    const dsmObjMatch = pathname.match(/^\/api\/cluster\/dsm\/objects\/([^/]+)$/);
+    if (dsmObjMatch) {
+      const objId = decodeURIComponent(dsmObjMatch[1]);
+      if (req.method === 'GET') {
+        const actor = (url.searchParams.get('actor') || 'controller').slice(0, 64);
+        const out = dsmRuntime.read(objId, actor);
+        return sendJson(res, out.ok ? 200 : (out.status || 404), out);
+      }
+      if (req.method === 'PUT') {
+        if (!isAuthorizedAdminOrWorker(req)) return sendJson(res, 401, { error: 'Admin or valid worker authentication required' });
+        const body = await readJsonBody(req);
+        const actor = typeof body.actor === 'string' && body.actor.trim() ? body.actor.trim().slice(0, 64) : 'controller';
+        const out = dsmRuntime.write(objId, body.value, actor);
+        return sendJson(res, out.ok ? 200 : (out.status || 400), out);
+      }
+    }
+
+    // Multi-host MPI & Hybrid MPI+OpenMP launch planner
+    if (pathname === '/api/cluster/mpi/plan' && req.method === 'GET') {
+      const plan = buildMultiHostMpiPlan({
+        workers: clusterRegistry.listWorkers(),
+        ranksPerWorker: Number(url.searchParams.get('ranksPerWorker') || 1),
+        ompThreadsPerRank: Number(url.searchParams.get('ompThreadsPerRank') || 2),
+        workload: url.searchParams.get('workload') || 'mpi_sum',
+        n: Number(url.searchParams.get('n') || 10_000_000),
+        mpiFlavor: url.searchParams.get('mpiFlavor') === 'openmpi' ? 'openmpi' : 'msmpi',
+      });
+      return sendJson(res, 200, plan);
+    }
     if (pathname.startsWith('/api/')) {
       return sendJson(res, 404, { error: 'API endpoint not found' });
     }
@@ -337,12 +566,27 @@ const server = http.createServer(async (req, res) => {
     console.error('[Server Error]', err);
     return sendJson(res, 500, { error: err.message || 'Internal Server Error' });
   }
-});
+};
 
-server.listen(PORT, () => {
+const useTls = Boolean(process.env.GRIDMEM_TLS_CERT && process.env.GRIDMEM_TLS_KEY);
+const server = useTls
+  ? https.createServer({
+      cert: fs.readFileSync(process.env.GRIDMEM_TLS_CERT),
+      key: fs.readFileSync(process.env.GRIDMEM_TLS_KEY),
+    }, requestHandler)
+  : http.createServer(requestHandler);
+
+server.listen(PORT, HOST, () => {
+  const proto = useTls ? 'https' : 'http';
   console.log(`\n╔════════════════════════════════════════════════════════════╗`);
-  console.log(`║   GRIDMEM — PDC CCP Brutalist Workbench                   ║`);
-  console.log(`║   Local Server : http://localhost:${PORT}                    ║`);
-  console.log(`║   Custom Domain: ${SITE_CONFIG.baseUrl.padEnd(37)}║`);
-  console.log(`╚════════════════════════════════════════════════════════════╝\n`);
+  console.log(`║   GRIDMEM — PDC CCP & Heterogeneous Cluster Controller    ║`);
+  console.log(`║   Local Server : ${proto}://localhost:${PORT}                    ║`);
+  console.log(`║   TLS Enabled  : ${String(useTls).padEnd(37)}║`);
+  console.log(`║   Admin Auth   : ENABLED (${configuredAdminToken ? 'from GRIDMEM_ADMIN_TOKEN' : 'generated'})        ║`);
+  console.log(`╚════════════════════════════════════════════════════════════╝`);
+  if (!configuredAdminToken) {
+    console.log(`[Security] Generated session Admin Token (paste into /cluster UI): ${adminTokenPlain}\n`);
+  } else {
+    console.log('');
+  }
 });
