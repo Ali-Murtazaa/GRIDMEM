@@ -87,6 +87,28 @@ export const ROUTES = [
     priority: '0.8',
     changefreq: 'monthly',
   },
+  {
+    key: 'cluster',
+    slug: '/cluster',
+    title: 'Heterogeneous Cluster & Jobs | GRIDMEM',
+    h1: 'Heterogeneous Cluster & Job Scheduler',
+    subtitle: 'Live Workers · Remote CPU Execution · Explainable Scheduler · Explicit DSM API',
+    description: 'Monitor registered physical workers, submit allow-listed CPU workloads, inspect explainable scheduling decisions, and coordinate explicit DSM objects.',
+    accent: '#0E7C4D',
+    priority: '0.9',
+    changefreq: 'weekly',
+  },
+  {
+    key: 'clusterAnalytics',
+    slug: '/cluster-analytics',
+    title: 'Cluster Graphs & Timeline | GRIDMEM',
+    h1: 'Cluster Graphs & Execution Timeline',
+    subtitle: 'Live Gantt Timeline · Queue vs Compute Line Graph · Per-Worker Breakdown',
+    description: 'Interactive measured graphs showing worker timelines, queue wait, compute time, transfer overhead, and cumulative utilization across cluster jobs.',
+    accent: '#1246FF',
+    priority: '0.8',
+    changefreq: 'weekly',
+  },
 ];
 
 export const ROUTE_BY_SLUG = Object.fromEntries(ROUTES.map((r) => [r.slug, r]));
