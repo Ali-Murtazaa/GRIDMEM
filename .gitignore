@@ -10,9 +10,15 @@ Thumbs.db
 *.log
 *.zip
 
+# Secrets & local env
+.env
+.env.*
+
 # Optional future node dependencies
 node_modules/
 
 # Machine-specific editor / IntelliSense configs
 .clangd
 .vscode/c_cpp_properties.json
+
+.env
